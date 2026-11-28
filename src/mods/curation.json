@@ -734,22 +734,6 @@
         ]
       },
       {
-        "key": "vector-range",
-        "name": "Vector Range",
-        "window": "dark",
-        "switchSteps": [
-          "/custom-theme vector-range"
-        ]
-      },
-      {
-        "key": "departure-board",
-        "name": "Departure Board",
-        "window": "dark",
-        "switchSteps": [
-          "/custom-theme departure-board"
-        ]
-      },
-      {
         "key": "blueprint",
         "name": "Blueprint",
         "window": "dark",
@@ -771,14 +755,6 @@
         "window": "dark",
         "switchSteps": [
           "/custom-theme ember"
-        ]
-      },
-      {
-        "key": "duck-pond",
-        "name": "Duck Pond",
-        "window": "light",
-        "switchSteps": [
-          "/custom-theme duck-pond"
         ]
       },
       {
