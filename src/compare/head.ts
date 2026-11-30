@@ -6,7 +6,7 @@ import { NOT_FOUND_TITLE } from '@/lib/page-title'
 import { siteUrl } from '@/lib/site'
 import { staticPageSocialMeta } from '@/og/meta'
 
-/** A comparison page's head. It repeats the gallery's listings, so it is noindex, follow. */
+/** A comparison page's head. The six pages share most of their text, so each is noindex, follow. */
 export function comparePageHead(page: ComparePage | undefined) {
   if (!page) return { meta: [{ title: NOT_FOUND_TITLE }] }
   return {

@@ -51,7 +51,7 @@ export const Route = createFileRoute('/themes_/$palette')({
       meta: [
         { title: brandedPageTitle(copy.title) },
         { name: 'description', content: copy.description },
-        // With no reviewed theme, the page offers nothing to install, so it stays unindexed.
+        // A page of unreviewed themes alone describes code nobody here read (ADR 0014).
         ...(themes.length === 0 ? [{ name: 'robots', content: 'noindex, follow' } as const] : []),
         ...paletteSocialMeta({
           path,

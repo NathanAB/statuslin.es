@@ -131,7 +131,7 @@ describe('a palette page head', () => {
     ])
   })
 
-  // A palette page with no reviewed theme lists nothing anyone can install, so it stays unindexed.
+  // A palette page of unreviewed themes alone describes code nobody here read (ADR 0014).
   it('keeps a page of unreviewed themes alone out of the index, and one with a reviewed theme in it', () => {
     const latte: UnreviewedTheme = {
       id: 'u1',

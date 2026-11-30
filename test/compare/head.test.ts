@@ -28,7 +28,7 @@ afterAll(() => {
   vi.unstubAllEnvs()
 })
 
-// The comparison pages repeat the gallery's listings, so they stay out of Google's index (#352).
+// The six comparison pages share most of their text, so they stay out of Google's index (#352).
 describe('comparePageHead', () => {
   it.each(COMPARE_PATHS)('keeps %s out of the index while crawlers follow its links', (path) => {
     const page = buildComparePage(path, gallery)
