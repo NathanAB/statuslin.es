@@ -908,7 +908,9 @@ tracking with `source: 'render-drain'`, and to the server log.
 
 ### PostHog alert facts (verified against the docs, 2026-06-25)
 
-- Alerts attach only to **trends** insights (not funnels/retention).
+- Alerts attach to **trends**, **funnels** and **SQL** insights, not retention (rechecked 2026-11-30).
+  A SQL alert reads one numeric column, and "increases by" / "decreases by" compares the last
+  row with the row before it.
 - Check interval options: **every 15 min** (requires a paid Boost/Scale/Enterprise plan), **hourly**,
   daily, weekly, monthly. On the free plan the floor is **hourly**.
 - Insight-based alerts are **delayed up to ~1 hour** regardless of the check interval (PostHog's own
@@ -935,6 +937,57 @@ PostHog connection: `composio proxy` against the PostHog API, posting the insigh
 (`--toolkit posthog -X POST -H 'content-type: application/json' -d @<file>.json`). Re-create it from
 this section if the project is ever rebuilt. The old **Worker down** alert counted
 `render_worker_heartbeat`, which no longer exists; it was deleted on 2026-10-15.
+
+## Search traffic alert (PostHog)
+
+**Google traffic fell by more than 60%** emails the maintainer when Google-referred pageviews over
+the last 2 complete days fall below 40% of the same 2 days a week before. The November 2026 core
+update cut Google traffic by about 75% from 2026-11-21, and nobody noticed for nine days (#351).
+This rule fires on the second morning of a drop that size. It compares the same weekdays, so a
+quiet weekend alone does not fire it.
+
+- The insight is [Google pageviews: last 2 days vs the same 2 days a week before](https://us.posthog.com/project/475282/insights/wzofmaz1),
+  a SQL insight. It returns two rows, oldest first. Its days follow the project's timezone, US
+  Eastern.
+- The alert on it checks **daily**. It is a **Threshold** alert, **decreases by** a percentage of
+  more than **60%**, on value column `google_pageviews` with label column `period`, reading the
+  **last row**. The maintainer is its subscribed user. PostHog fires only when the fall is strictly
+  above the bound.
+- The alert form's **Preview** says "Would fire" whenever the last 2 days had a pageview. It
+  compares the raw count with the bound and ignores **decreases by**. Read the **History** tab
+  instead, which shows each real check's fall.
+
+```sql
+SELECT period, google_pageviews
+FROM (
+  SELECT
+    countIf(toDate(timestamp) >= today() - 9 AND toDate(timestamp) < today() - 7) AS earlier,
+    countIf(toDate(timestamp) >= today() - 2) AS recent
+  FROM events
+  WHERE event = '$pageview'
+    AND properties.$referring_domain ILIKE '%google%'
+    AND coalesce(toString(properties.isBot), '') != 'true'
+    AND timestamp >= now() - INTERVAL 10 DAY
+    AND toDate(timestamp) < today()
+)
+ARRAY JOIN [1, 2] AS n, ['same 2 days a week before', 'last 2 days'] AS period, [earlier, recent] AS google_pageviews
+ORDER BY n
+```
+
+Both counts come from one row turned into two, so a window with no pageviews still returns a row
+of 0 and the alert can compare it. The rule excludes events tagged `isBot` and leaves the rest of
+the test-account filter (`docs/analytics-filter.md`) off.
+
+**Why 2 days and 40%.** A HogQL replay over the same events checked each day from 2026-10-24 to
+2026-11-30. The ratio of the last 2 days to the same 2 days a week before read 0.33 on Nov 23, so
+the alert would have fired. Before the drop its lowest reading was 0.56, on Nov 16, after a quiet
+Sunday. The spec's first idea compared the last 7 days with the 7 before, and it first fell by
+half on Nov 28. A 75% drop halves a 7-day sum only about five days in. Once a drop has run a week,
+both windows sit after it and the alert stops firing, so treat the first email as the signal.
+
+Re-create the insight and alert from this section if the project is ever rebuilt, through the UI
+or `composio proxy` as above (`.../insights/` with a `DataVisualizationNode` around the
+`HogQLQuery`, then `.../alerts/` with a `HogQLAlertConfig`).
 
 ## Not yet (later)
 
