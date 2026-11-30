@@ -6,12 +6,14 @@ import { NOT_FOUND_TITLE } from '@/lib/page-title'
 import { siteUrl } from '@/lib/site'
 import { staticPageSocialMeta } from '@/og/meta'
 
+/** A comparison page's head. The six pages share most of their text, so each is noindex, follow. */
 export function comparePageHead(page: ComparePage | undefined) {
   if (!page) return { meta: [{ title: NOT_FOUND_TITLE }] }
   return {
     meta: [
       { title: page.title },
       { name: 'description', content: page.description },
+      { name: 'robots', content: 'noindex, follow' },
       ...staticPageSocialMeta({
         path: page.path,
         title: page.heading,

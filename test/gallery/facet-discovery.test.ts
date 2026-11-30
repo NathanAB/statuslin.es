@@ -3,6 +3,8 @@ import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/pglite'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import * as schema from '@/db/schema'
+import { INDEXABLE_FACET_SLUGS } from '@/gallery/facet-queries'
+import { FACET_BY_SLUG } from '@/gallery/facets'
 import { migratedPGlite } from '../helpers/test-db'
 
 const testState = vi.hoisted(() => ({ db: null as unknown }))
@@ -57,6 +59,10 @@ beforeAll(async () => {
   await seedPublished('git-one', ['git'])
   await seedPublished('git-two', ['git'])
   await seedPublished('git-three', ['git'])
+  // Enough to promote, but not on the list of facets Google may index.
+  await seedPublished('minimal-one', ['minimal'])
+  await seedPublished('minimal-two', ['minimal'])
+  await seedPublished('minimal-three', ['minimal'])
 
   const functions = await import('@/gallery/functions')
   getFacetPage = functions.getFacetPage
@@ -165,5 +171,29 @@ describe('facet discovery threshold', () => {
 
     expect(slugs).toContain('git')
     expect(slugs).not.toContain('cost')
+  })
+})
+
+// Most facet pages repeat each other, so only the ones searchers chose stay in Google (#351).
+describe('facets off the list Google may index', () => {
+  it('lists only facets that have a page', () => {
+    expect([...INDEXABLE_FACET_SLUGS].filter((slug) => !FACET_BY_SLUG.get(slug)?.page)).toEqual([])
+  })
+
+  it('keeps a 3-config facet off the list noindex and out of the sitemap', async () => {
+    const { page, head } = await headFor('minimal')
+    const sitemap = await (await sitemapResponseForRoute([])).text()
+
+    expect(page).toMatchObject({ slug: 'minimal', indexable: false })
+    expect(head?.meta).toContainEqual({ name: 'robots', content: 'noindex, follow' })
+    expect(sitemap).not.toContain('/status-lines/minimal')
+  })
+
+  it('still links a 3-config facet off the list from llms.txt and More ways to browse', async () => {
+    const llms = await (await llmsTxtResponseForRoute([], [])).text()
+    const page = await getFacetPage({ data: { facet: 'git' } } as never)
+
+    expect(llms).toContain('/status-lines/minimal')
+    expect(page?.otherFacets.map((facet) => facet.slug)).toEqual(['minimal'])
   })
 })

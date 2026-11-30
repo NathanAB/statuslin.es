@@ -30,38 +30,36 @@ describe('modPageTitle', () => {
     )
   })
 
-  it('keeps a long name whole and cuts the headline after its last whole phrase that fits', () => {
-    const title = modPageTitle(
-      'Status Line Anywhere',
-      'Your status line drawn in Claude Desktop and in VS',
-    )
-    expect(title).toBe('Status Line Anywhere mod: Your status line drawn')
-    expect(title.length).toBeLessThanOrEqual(60)
-  })
-
-  // Holo Damascus's title was cut to "…pearl theme for Claude…".
-  it('cuts a headline before a phrase it cannot fit whole, with no ellipsis', () => {
-    expect(modPageTitle('Holo Damascus', 'Holographic pearl theme for Claude Desktop')).toBe(
-      'Holo Damascus mod: Holographic pearl theme',
-    )
-    expect(modPageTitle('Horcrux', 'Old diary theme that writes back in Claude Desktop')).toBe(
-      'Horcrux mod: Old diary theme that writes back',
+  it('keeps a headline that fills the title to exactly 60 characters', () => {
+    expect(modPageTitle('Cache Tax', "Keep Claude Code's prompt cache warm all week")).toBe(
+      "Cache Tax mod: Keep Claude Code's prompt cache warm all week",
     )
   })
 
-  it('cuts a headline at a comma', () => {
+  // A cut headline ended titles mid-phrase, as "Context Meter mod: Know when" did.
+  it('names the mod plainly when its headline would not fit whole, never cutting it', () => {
+    expect(modPageTitle('Cache Tax', "Keep Claude Code's prompt cache warm all month")).toBe(
+      'Cache Tax — Claude Code mod | statuslin.es',
+    )
+    expect(modPageTitle('Context Meter', 'Know when to /compact a Claude Code session')).toBe(
+      'Context Meter — Claude Code mod | statuslin.es',
+    )
+    expect(modPageTitle('Session HUD', 'Notice when Claude Code is on the main branch')).toBe(
+      'Session HUD — Claude Code mod | statuslin.es',
+    )
+  })
+
+  it('names a theme plugin by its themes when its headline would not fit whole', () => {
     expect(
-      modPageTitle('Token Weather', 'Live token forecasting, burn rates, cache hits at a glance'),
-    ).toBe('Token Weather mod: Live token forecasting, burn rates')
-  })
-
-  it('falls back to the plain mod title when no whole phrase of the headline fits', () => {
+      modPageTitle('Catppuccin', 'Pastel Mocha and Latte themes for Claude Code', {
+        themeOnly: true,
+      }),
+    ).toBe('Catppuccin — Claude Code Themes | statuslin.es')
     expect(
-      modPageTitle(
-        'Claudemaxxing Backdrop',
-        'Unbelievablyanimatedwordsbackgroundsforclaudedesktop',
-      ),
-    ).toBe(modPageTitle('Claudemaxxing Backdrop'))
+      modPageTitle('Gruvbox Dark Look', 'Gruvbox dark theme for Claude Desktop', {
+        themeCounts: { desktop: 1, terminal: 0 },
+      }),
+    ).toBe('Gruvbox Dark Look — Claude Desktop Theme | statuslin.es')
   })
 
   it('falls back to the plain mod title when the name leaves no room for a headline word', () => {

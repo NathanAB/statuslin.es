@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  buildComparePage,
-  COMPARE_PATHS,
-  liveComparePages,
-  resourcesShowcase,
-} from '@/compare/pages'
+import { buildComparePage, COMPARE_PATHS, resourcesShowcase } from '@/compare/pages'
 import { TOOLS } from '@/compare/tools'
 import type { GalleryCard } from '@/gallery/queries'
 import { RESOURCE_SECTIONS } from '@/resources/data'
@@ -215,27 +210,6 @@ describe('buildComparePage', () => {
       copy.push(...page.facts.rows.flatMap((r) => r.cells))
       expect(copy.filter((s) => s.includes('—'))).toEqual([])
     }
-  })
-})
-
-describe('liveComparePages', () => {
-  it('lists the pages that have enough relevant previews to ship', () => {
-    expect(liveComparePages(gallery).map((page) => page.path)).toEqual([
-      '/alternatives/ccstatusline',
-      '/alternatives/claude-powerline',
-      '/alternatives/claude-hud',
-      '/alternatives/ccometixline',
-      '/compare/ccstatusline-vs-claude-powerline',
-    ])
-    expect(liveComparePages([oneJob])).toEqual([])
-  })
-
-  it('gives each page its newest tool fact check and the status lines it lists', () => {
-    expect(liveComparePages(gallery)[0]).toEqual({
-      path: '/alternatives/ccstatusline',
-      verifiedAt: '2026-09-24',
-      slugs: ['three-jobs', 'five-jobs', 'powerline-look'],
-    })
   })
 })
 

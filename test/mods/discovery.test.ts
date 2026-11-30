@@ -57,7 +57,7 @@ beforeAll(async () => {
       title: 'Context Meter',
       description: 'Shows how full\n the context is',
       copyCount: 3,
-      allTags: ['minimal'],
+      allTags: ['cost'],
     })
     .where(eq(schema.mods.id, meter.modId))
   await db
@@ -65,9 +65,9 @@ beforeAll(async () => {
     .set({ createdAt: new Date('2026-09-30T12:00:00Z') })
     .where(eq(schema.modVersions.id, meter.versionId))
   // A full first page of status lines, so the one mod alone spills onto page 2. Two of them are
-  // minimal: with the minimal mod that makes three, enough to index the facet.
+  // tagged cost: with the cost mod that makes three, enough to index the facet.
   for (let i = 0; i < PAGE_SIZE; i++) {
-    await addPublishedConfig(db, `line-${i}`, { allTags: i < 2 ? ['minimal'] : [] })
+    await addPublishedConfig(db, `line-${i}`, { allTags: i < 2 ? ['cost'] : [] })
   }
   await db.update(schema.configs).set({ createdAt: new Date('2026-09-01T00:00:00Z') })
   await setConfigCopy('line-0', LINE_COPY)
@@ -155,19 +155,17 @@ describe('sitemap with mods', () => {
     )
   })
 
-  it('counts mods toward the gallery pages it lists', async () => {
+  // A numbered gallery page repeats the home page's listings, so it stays out of the sitemap.
+  it('lists no numbered gallery page, though the items fill more than one', async () => {
     const xml = await (await discovery.sitemapWithModsForRoute()).text()
 
-    expect(xml).toContain(`<loc>${BASE}/?page=2</loc>`)
-    expect(xml).not.toContain(`<loc>${BASE}/?page=3</loc>`)
+    expect(xml).not.toContain('?page=')
   })
 
   it('lists a facet that mods make indexable, dated by its newest mod', async () => {
     const xml = await (await discovery.sitemapWithModsForRoute()).text()
 
-    expect(xml).toContain(
-      `<loc>${BASE}/status-lines/minimal</loc>\n    <lastmod>2026-09-30</lastmod>`,
-    )
+    expect(xml).toContain(`<loc>${BASE}/status-lines/cost</loc>\n    <lastmod>2026-09-30</lastmod>`)
   })
 
   it('dates the homepage from a mod newer than every status line', async () => {
@@ -182,17 +180,19 @@ describe('sitemap with mods', () => {
     expect(xml).toContain(`<loc>${BASE}/themes</loc>\n    <lastmod>2026-10-05</lastmod>`)
   })
 
-  it('lists the page of each palette with a shown theme, dated by its newest theme, and no other', async () => {
+  it('lists the page of each palette with a reviewed theme, dated by its newest theme, and no other', async () => {
     const xml = await (await discovery.sitemapWithModsForRoute()).text()
 
     expect(xml).toContain(`<loc>${BASE}/themes/nord</loc>\n    <lastmod>2026-10-05</lastmod>`)
     expect(xml).not.toContain(`${BASE}/themes/dracula`)
   })
 
-  it("lists a theme plugin's page without dating /mods by it", async () => {
+  // A theme plugin's page is noindex: /themes and the palette pages carry its themes.
+  it("leaves a theme plugin's page out, without dating /mods by it", async () => {
     const xml = await (await discovery.sitemapWithModsForRoute()).text()
 
-    expect(xml).toContain(`<loc>${BASE}/mods/glow-themes</loc>\n    <lastmod>2026-10-05</lastmod>`)
+    expect(xml).not.toContain('/mods/glow-themes')
+    expect(xml).toContain(`<loc>${BASE}/mods/context-meter</loc>`)
     expect(xml).toContain(`<loc>${BASE}/mods</loc>\n    <lastmod>2026-09-30</lastmod>`)
   })
 
@@ -203,25 +203,19 @@ describe('sitemap with mods', () => {
     expect(xml).not.toContain('/mods/removed-mod')
   })
 
-  it("lists each unreviewed mod's page with the day it was checked, unless it redirects", async () => {
+  // Unreviewed pages are noindex since the pilot ended early (ADR 0011).
+  it('leaves every unreviewed mod page out', async () => {
     const xml = await (await discovery.sitemapWithModsForRoute()).text()
 
-    expect(xml).toContain(
-      `<url>\n    <loc>${BASE}/mods/unreviewed/OctoCat/token-meter</loc>\n    <lastmod>2026-11-12</lastmod>\n  </url>`,
-    )
-    expect(xml).not.toContain('/mods/unreviewed/octocat/meter')
+    expect(xml).not.toContain('/mods/unreviewed/')
   })
 
-  it("lists a shown curated draft's unreviewed page, never its slug, and the palette page its themes give", async () => {
+  // A palette page of unreviewed themes alone is noindex (ADR 0014).
+  it("leaves out a shown curated draft's slug, and the palette page its themes alone give", async () => {
     const xml = await (await discovery.sitemapWithModsForRoute()).text()
 
-    expect(xml).toContain(
-      `<url>\n    <loc>${BASE}/mods/unreviewed/Ada/looks</loc>\n    <lastmod>2026-11-20</lastmod>\n  </url>`,
-    )
     expect(xml).not.toContain('looks-pack')
-    expect(xml).toContain(
-      `<url>\n    <loc>${BASE}/themes/catppuccin</loc>\n    <lastmod>2026-11-20</lastmod>\n  </url>`,
-    )
+    expect(xml).not.toContain(`${BASE}/themes/catppuccin`)
   })
 
   it('keeps the sitemap content type and cache header', async () => {
@@ -277,7 +271,7 @@ describe('llms.txt with mods', () => {
     const txt = await (await discovery.llmsTxtWithModsForRoute()).text()
 
     expect(txt).toContain(
-      `[Minimal Claude Code status lines and mods](${BASE}/status-lines/minimal)`,
+      `[Claude Code status lines and mods that track cost](${BASE}/status-lines/cost)`,
     )
   })
 
@@ -318,7 +312,7 @@ describe('llms-full.txt with mods', () => {
       [
         `### [line-0](${BASE}/c/line-0)`,
         '',
-        '- Tags: minimal',
+        '- Tags: cost',
         '- Summary: Prints hi.',
         '- How it works:',
         '  1. Runs `echo hi`.',
@@ -332,7 +326,7 @@ describe('llms-full.txt with mods', () => {
         '',
         '- Description: Shows how full the context is',
         '- Installed 3 times.',
-        '- Tags: minimal',
+        '- Tags: cost',
         '- Summary: Shows how full the context window is.',
         '- How it works:',
         '  1. Reads the session usage.',
@@ -367,7 +361,7 @@ describe('llms-full.txt with mods', () => {
   it('treats page copy stored in an older format as missing', async () => {
     const txt = await (await discovery.llmsFullTxtWithModsForRoute()).text()
 
-    expect(txt).toContain(`### [line-1](${BASE}/c/line-1)\n\n- Tags: minimal\n\n###`)
+    expect(txt).toContain(`### [line-1](${BASE}/c/line-1)\n\n- Tags: cost\n\n###`)
     expect(txt).not.toContain('Copy in an older format.')
   })
 
@@ -383,7 +377,7 @@ describe('llms-full.txt with mods', () => {
   it('links a facet that mods make indexable', async () => {
     const txt = await (await discovery.llmsFullTxtWithModsForRoute()).text()
 
-    expect(txt).toContain(`(${BASE}/status-lines/minimal)`)
+    expect(txt).toContain(`(${BASE}/status-lines/cost)`)
   })
 
   it('has the llms.txt content type and cache header', async () => {

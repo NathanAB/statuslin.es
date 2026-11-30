@@ -49,8 +49,8 @@ export const configPageCopySchema = z.strictObject({
 })
 
 /**
- * A mod version's page copy, stored in mod_versions.generated_content. `headline` names the
- * problem the mod solves. Copy written before `headline` and `faq` existed still parses.
+ * A mod version's page copy, stored in mod_versions.generated_content. `headline` says what
+ * the mod does. Copy written before `headline` and `faq` existed still parses.
  */
 export const modPageCopySchema = z.strictObject({
   ...pageCopyFields,

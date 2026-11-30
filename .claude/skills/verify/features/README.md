@@ -97,3 +97,5 @@ commands, and observable proof.
   links, the customize panels, and its marketplace command copy.
 - [Claude Code buddy guide](./buddy-guide.md): `/guide/claude-code-buddy`, its published pet mod cards,
   the shared-command note, card links to each mod page, and its sitemap, llms.txt and footer links.
+- [Search indexing](./search-indexing.md): which pages `/sitemap.xml` lists and which send
+  `noindex`, canonical links, the related sections Google may not quote, and mod page titles.

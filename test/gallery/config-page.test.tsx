@@ -251,6 +251,15 @@ describe('status line page', () => {
     })
   })
 
+  // The other status lines and mods describe other pages, so they stay out of this page's snippet.
+  it('keeps the other status lines and the related mods out of search snippets', () => {
+    renderPage(false, [COST_MOD])
+
+    for (const name of ['More status lines', 'Related mods']) {
+      expect(screen.getByRole('region', { name }).hasAttribute('data-nosnippet')).toBe(true)
+    }
+  })
+
   it('shows no mods block when no mod shares its tags', () => {
     renderPage()
 

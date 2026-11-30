@@ -180,13 +180,11 @@ describe('listUnreviewedMods', () => {
         owner: 'OctoCat',
         pluginName: 'meter',
         description: 'A token meter.',
-        checkedAt: ROW.checkedAt,
       },
       {
         owner: 'OctoCat',
         pluginName: 'zebra',
         description: 'A token meter.',
-        checkedAt: ROW.checkedAt,
       },
     ])
   })
@@ -317,19 +315,16 @@ describe('listUnreviewedMods with shown curated drafts', () => {
         owner: 'Ada',
         pluginName: 'looks',
         description: 'Forty looks for Claude Desktop.',
-        checkedAt: new Date('2026-11-20T10:00:00Z'),
       },
       {
         owner: 'OctoCat',
         pluginName: 'meter',
         description: 'A token meter.',
-        checkedAt: ROW.checkedAt,
       },
       {
         owner: 'OctoCat',
         pluginName: 'zebra',
         description: 'A token meter.',
-        checkedAt: ROW.checkedAt,
       },
     ])
   })

@@ -13,7 +13,7 @@ import type { Interpreter } from '@/render/types'
 export interface Facet {
   slug: string
   group: 'interpreter' | 'capability' | 'feature'
-  /** true = standalone /status-lines/<slug> page + sitemap entry; false = badge + filter only. */
+  /** true = a /status-lines/<slug> page, in the sitemap when indexable; false = badge + filter. */
   page: boolean
   /** group 'interpreter' only: the live version's interpreter this facet selects. */
   interpreter?: Interpreter

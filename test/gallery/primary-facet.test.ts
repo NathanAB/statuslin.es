@@ -13,6 +13,11 @@ describe('primaryFacet', () => {
     expect(facet).toEqual({ slug: 'token-usage', topic: 'Tokens' })
   })
 
+  // Breadcrumbs follow inventory, not the list of facets Google may index.
+  it('picks a facet page with enough inventory that is off the index list', () => {
+    expect(primaryFacet(['bash'], stats({ bash: 3 }))).toEqual({ slug: 'bash', topic: 'Bash' })
+  })
+
   it('skips tags without a facet page and returns null when nothing qualifies', () => {
     expect(primaryFacet(['reads-token', 'git'], stats({ 'reads-token': 9, git: 1 }))).toBeNull()
   })
