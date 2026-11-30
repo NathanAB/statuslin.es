@@ -20,7 +20,7 @@ What a search engine is told about each page. `/sitemap.xml` lists exactly the p
 
 ## Driving it with agent-browser
 
-Preconditions: a populated instance (see the README's "Fresh and populated instances"). A fresh DB has no listings, so most pages 404. Comparison pages and topic pages other than `best` need enough published status lines to render; with fewer they 404 and can only be checked on staging.
+Preconditions: a populated instance (`H up`, then `H populate`). A fresh DB has no listings, so most pages 404. Comparison pages and topic pages other than `best` need enough published status lines to render; with fewer they 404 and can only be checked on staging.
 
 - **Sitemap sweep.** `curl -s http://localhost:3110/sitemap.xml`, extract each `<loc>`, and fetch each one. Every URL prints 200 and has no `<meta name="robots" … noindex`. No `<loc>` matches `page=|/mods/unreviewed/|/compare/|/alternatives/`.
 - **Page head.** For a page, `curl -s <url>` and read `<meta name="robots">`, `<link rel="canonical">` and `<title>`. Pick theme-only plugins with `H sql "select m.slug from mods m join mod_versions v on v.id = m.current_version_id where m.status = 'published' and v.hooks_modules = '[]'::jsonb and exists (select 1 from mod_themes t where t.mod_version_id = v.id)"`. Each prints `noindex, follow`, a canonical to itself, and no `<loc>` in the sitemap.
@@ -32,6 +32,6 @@ Preconditions: a populated instance (see the README's "Fresh and populated insta
 
 ## Gotchas
 
-- Driven on 2026-11-30 against a verify DB loaded from the local dev DB with `pg_dump --data-only --disable-triggers --inserts --on-conflict-do-nothing`, leaving out the session, account, verification, copy, vote and render-job tables. The dev data held 3 status lines and no `unreviewed_mods` rows, so `search-unreviewed-noindex` and `search-facets-compare-noindex` were skipped there.
+- Driven on 2026-11-30 on a populated instance. The dev data held 3 status lines and no `unreviewed_mods` rows, so `search-unreviewed-noindex` and `search-facets-compare-noindex` were skipped there and checked on staging instead.
 - In zsh, quote `'/?page=2'`, or the shell treats `?` as a glob and the command fails.
 - The home page's `<loc>` has no trailing path, so strip the origin with care when turning sitemap URLs into paths.

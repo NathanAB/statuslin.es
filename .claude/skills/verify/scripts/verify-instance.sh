@@ -4,6 +4,7 @@
 # process it didn't start.
 #
 #   verify-instance.sh up                 create DB, migrate, seed users, start server, wait ready
+#   verify-instance.sh populate           copy the dev DB's listings into the verify DB (after up)
 #   verify-instance.sh doctor             read-only: is this instance worth driving?
 #   verify-instance.sh login <role>       sign a browser session in (role: admin | author)
 #   verify-instance.sh ab <role> <args>   agent-browser in that role's session (role: anon | admin | author)
@@ -139,6 +140,27 @@ cmd_up() {
   die "server not healthy after 90s; see $LOG_FILE (then run down)"
 }
 
+# Copies the dev DB's listings (status lines, mods, themes, unreviewed mods, their users) into the
+# verify DB, for features a fresh DB can't reach. Sign-ins, copy and vote counts and render jobs stay
+# behind. Rows the verify DB already has are kept, so running it twice changes nothing.
+cmd_populate() {
+  local source
+  db_ready || die "the verify DB isn't migrated; run up first"
+  source="$(dev_env DATABASE_URL)"
+  source="${source##*/}"
+  source="${source%%\?*}"
+  [[ -n "$source" && "$source" != "$DB" ]] || die "no dev DB to copy from (DATABASE_URL in .env.local or .env.development)"
+  docker exec "$CONTAINER" pg_dump -U postgres -d "$source" --data-only --disable-triggers --inserts \
+    --on-conflict-do-nothing -n public -T public.session -T public.account -T public.verification \
+    -T public.copy_events -T public.mod_copy_events -T public.votes -T public.render_jobs 2>/dev/null |
+    docker exec -i "$CONTAINER" psql -U postgres -d "$DB" -q -v ON_ERROR_STOP=1 >/dev/null ||
+    die "copying from $source failed"
+  echo "verify: populated $DB from $source: $(psql_verify "SELECT
+    (SELECT count(*) FROM configs WHERE status = 'published') || ' published status lines, ' ||
+    (SELECT count(*) FROM mods WHERE status = 'published') || ' published mods, ' ||
+    (SELECT count(*) FROM unreviewed_mods) || ' unreviewed mods'")"
+}
+
 server_env_has() { ps eww -p "$(our_server_pid)" 2>/dev/null | grep -Eq "(^| )$1( |$)"; }
 
 cmd_doctor() {
@@ -252,6 +274,7 @@ cmd_down() {
 
 case "${1:-}" in
   up) cmd_up ;;
+  populate) cmd_populate ;;
   doctor) cmd_doctor ;;
   login) cmd_login "${2:-}" ;;
   ab) shift; ab "$@" ;;
