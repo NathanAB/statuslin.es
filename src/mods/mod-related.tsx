@@ -8,7 +8,7 @@ import { ModCard } from './mod-card'
 export function ModRelated({ items }: { items: GalleryItem[] }) {
   if (items.length === 0) return null
   return (
-    <PageSection title="More like this">
+    <PageSection title="More like this" nosnippet>
       <GalleryList>
         {items.map((item, index) =>
           item.kind === 'mod' ? (

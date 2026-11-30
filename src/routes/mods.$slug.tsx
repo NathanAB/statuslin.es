@@ -52,6 +52,8 @@ export const Route = createFileRoute('/mods/$slug')({
             themeCounts: mod.themeCounts,
           }),
         },
+        // Theme plugin pages share most of their text; searches land on /themes and its palettes.
+        ...(mod.themeOnly ? [{ name: 'robots', content: 'noindex, follow' } as const] : []),
         ...modSocialMeta(loaderData.origin, mod),
       ],
       links: [canonicalLink(modPath(mod.slug))],

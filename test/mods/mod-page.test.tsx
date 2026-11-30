@@ -281,6 +281,15 @@ describe('mod page head', () => {
   it('titles a missing mod as not found', () => {
     expect(head(undefined).meta).toEqual([{ title: MOD_NOT_FOUND_TITLE }])
   })
+
+  // A theme plugin's page repeats what /themes and its palette pages show, so it stays out of
+  // Google's index while crawlers follow its links.
+  it('keeps a theme plugin out of the index, and a reviewed mod in it', () => {
+    const themePlugin = { ...MOD, themeOnly: true, themeCounts: { desktop: 0, terminal: 2 } }
+
+    expect(head(themePlugin).meta).toContainEqual({ name: 'robots', content: 'noindex, follow' })
+    expect(head(MOD).meta.filter((m) => m.name === 'robots')).toEqual([])
+  })
 })
 
 const SHOT = {
@@ -729,6 +738,14 @@ describe('mod page', () => {
       ['Meter', '/mods/meter'],
       ['Cost Bar', '/c/cost-bar'],
     ])
+  })
+
+  // Related cards describe other pages, so they stay out of this page's search snippet.
+  it('keeps more like this out of search snippets', () => {
+    renderPage({ related: RELATED })
+
+    const more = screen.getByRole('region', { name: 'More like this' })
+    expect(more.hasAttribute('data-nosnippet')).toBe(true)
   })
 
   it('has no more like this section when nothing shares a tag', () => {

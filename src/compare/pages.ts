@@ -172,23 +172,6 @@ export function buildComparePage(path: string, gallery: GalleryCard[]): CompareP
   return spec.kind === 'alternatives' ? alternativesPage(spec.tool, cards) : versusPage(spec, cards)
 }
 
-/** A live comparison page and what dates it: its tools' newest fact check and the slugs it lists. */
-export interface LiveComparePage {
-  path: string
-  verifiedAt: string
-  slugs: string[]
-}
-
-export function liveComparePages(gallery: GalleryCard[]): LiveComparePage[] {
-  return SPECS.flatMap((spec) => {
-    const page = buildComparePage(spec.path, gallery)
-    if (!page) return []
-    const tools = spec.kind === 'alternatives' ? [spec.tool] : spec.tools
-    const verifiedAt = tools.map((t) => t.verifiedAt).sort()[tools.length - 1] ?? ''
-    return [{ path: spec.path, verifiedAt, slugs: page.cards.map(({ card }) => card.slug) }]
-  })
-}
-
 /** What /resources takes from the gallery, so its tool list leads somewhere a visitor can act. */
 export interface ResourcesShowcase {
   /** Status lines that do a compared tool's job, most-installed first. */

@@ -1,5 +1,4 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
-import { liveComparePages } from '@/compare/pages'
 import { db } from '@/db'
 import { FACET_BY_SLUG, tagKeywords } from '@/gallery/facets'
 import { resolveSourceHtml } from '@/lib/highlight'
@@ -20,7 +19,6 @@ import {
   getRelatedConfigs,
   isIndexableFacet,
   liveFacetLinks,
-  PAGE_SIZE,
   primaryFacet,
   resolveLiveFacet,
 } from './queries'
@@ -30,11 +28,11 @@ import { rankedCard } from './why-line'
 
 /**
  * The `/sitemap.xml` response. src/gallery cannot query mods, so the caller passes the published
- * ones in; they count toward the gallery pages, the facets and the dates like status lines. Lives
- * here (not in the route file) because route files can't import the db client directly — they
- * reach gallery data through this module, the same way the og image routes call into
- * `@/og/routes`. Keeps `updatedAt` a real `Date` by avoiding the server-fn RPC boundary that would
- * serialize it to a string.
+ * ones in; they count toward the facets and the dates like status lines. Lives here (not in the
+ * route file) because route files can't import the db client directly — they reach gallery data
+ * through this module, the same way the og image routes call into `@/og/routes`. Keeps
+ * `updatedAt` a real `Date` by avoiding the server-fn RPC boundary that would serialize it to a
+ * string.
  */
 // createServerOnlyFn keeps `db` (and the whole postgres driver) out of the CLIENT bundle: this
 // module is imported by client components for the server functions below, and a plain function
@@ -49,38 +47,32 @@ export const sitemapResponseForRoute = createServerOnlyFn(
     otherPages: SitemapPage[] = [],
   ): Promise<Response> => {
     const stats = await getFacetStats(db, mods)
-    const facets = liveFacetLinks(stats).map((facet) => ({
-      slug: facet.slug,
-      latest: stats.get(facet.slug)?.latest ?? null,
-    }))
+    const facets = liveFacetLinks(stats)
+      .filter((facet) => isIndexableFacet(facet.slug, stats))
+      .map((facet) => ({ slug: facet.slug, latest: stats.get(facet.slug)?.latest ?? null }))
     const configs = await getPublishedSlugsForSitemap(db)
-    const pageCount = Math.max(1, Math.ceil((configs.length + mods.length) / PAGE_SIZE))
     const listingPages = [...(await datedListingPages(configs)), ...otherPages]
-    return sitemapResponse(siteUrl(), configs, facets, pageCount, listingPages, mods)
+    return sitemapResponse(siteUrl(), configs, facets, listingPages, mods)
   },
 )
 
 const BEST_LIMIT = 10
 
 /**
- * The best page and the live comparison pages, each dated by the newest status line it lists
- * going live. The best page ranks by copies, so its newest copy dates it too, as its "as of" line
- * does; a comparison page also counts its tools' fact check.
+ * The best page, dated by the newest status line it lists going live. It ranks by copies, so its
+ * newest copy dates it too, as its "as of" line does. The comparison pages are noindex, so the
+ * sitemap leaves them out.
  */
 async function datedListingPages(
   configs: Array<{ slug: string; updatedAt: Date }>,
 ): Promise<SitemapPage[]> {
-  const [cards, latestCopyAt] = await Promise.all([getCardsByCopies(db), getLatestCopyAt(db)])
+  const [cards, latestCopyAt] = await Promise.all([
+    getCardsByCopies(db, { limit: BEST_LIMIT }),
+    getLatestCopyAt(db),
+  ])
   const liveSince = new Map(configs.map((c) => [c.slug, c.updatedAt]))
-  const listed = (slugs: string[]) => slugs.map((slug) => liveSince.get(slug) ?? null)
-  const bestSlugs = cards.slice(0, BEST_LIMIT).map((card) => card.slug)
-  return [
-    { path: '/status-lines/best', updatedAt: newestDate([latestCopyAt, ...listed(bestSlugs)]) },
-    ...liveComparePages(cards).map((page) => ({
-      path: page.path,
-      updatedAt: newestDate([new Date(page.verifiedAt), ...listed(page.slugs)]),
-    })),
-  ]
+  const listed = cards.map((card) => liveSince.get(card.slug) ?? null)
+  return [{ path: '/status-lines/best', updatedAt: newestDate([latestCopyAt, ...listed]) }]
 }
 
 /** `latestCopy` dates the page by its data, the UTC day of the newest copy, not the request day,
@@ -99,8 +91,8 @@ export const getBestPage = createServerFn({ method: 'GET' }).handler(() =>
 )
 
 /**
- * The live facets llms.txt and llms-full.txt link, by page heading. Lists only indexable page
- * facets that meet the shared inventory threshold, counting the published mods passed in.
+ * The live facets llms.txt and llms-full.txt link, by page heading. Lists the promoted page
+ * facets, those that meet the shared inventory threshold, counting the published mods passed in.
  */
 async function llmsFacets(mods: FacetMod[]): Promise<Array<{ slug: string; label: string }>> {
   const stats = await getFacetStats(db, mods)
@@ -238,7 +230,7 @@ export const getFacetPage = createServerFn({ method: 'GET' })
         // gamble the sitemapResponseForRoute comment above warns about; the page only
         // needs the display string anyway.
         updated: stats.get(facet.slug)?.latest?.toISOString().slice(0, 10) ?? null,
-        // Other indexable facets that meet the shared threshold, for "more ways to browse".
+        // Other promoted facets, those that meet the shared threshold, for "more ways to browse".
         otherFacets: liveFacetLinks(stats, facet.slug),
       }
     }),

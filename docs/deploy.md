@@ -780,7 +780,7 @@ both environments: the import deletes rows whose entry left the file. Once a mod
 published, its unreviewed address redirects to the listing. While the entry's row exists, the
 listing must pin the same repository and folder. Once the entry has left the file, it must have
 the same repository owner and plugin name. Once any mod that pinned that repository and folder is
-delisted, the unreviewed page is hidden, with its `/mods` entry and its sitemap line, even while its
+delisted, the unreviewed page is hidden, with its `/mods` entry, even while its
 entry is still in the file. The next import refuses that entry and deletes its row.
 
 The "Request a review" button sends `unreviewed_mod_review_requested` to PostHog with `owner` and
