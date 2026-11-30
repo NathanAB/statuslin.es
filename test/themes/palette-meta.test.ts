@@ -131,6 +131,23 @@ describe('a palette page head', () => {
     ])
   })
 
+  // A palette page with no reviewed theme lists nothing anyone can install, so it stays unindexed.
+  it('keeps a page of unreviewed themes alone out of the index, and one with a reviewed theme in it', () => {
+    const latte: UnreviewedTheme = {
+      id: 'u1',
+      key: 'latte',
+      kind: 'terminal',
+      name: 'Catppuccin Latte',
+      window: 'light',
+      preview: [{ text: 'Latte screen' }],
+      usesTerminalColors: false,
+      mod: { owner: 'ada', pluginName: 'looks' },
+    }
+
+    expect(head([], [latte]).meta).toContainEqual({ name: 'robots', content: 'noindex, follow' })
+    expect(head([MOCHA], [latte]).meta.filter((m) => m.name === 'robots')).toEqual([])
+  })
+
   it("lists each theme's plugin page and places the page under Themes", () => {
     const [list, crumbs] = head([MOCHA]).scripts.map((script) => JSON.parse(script.children))
 

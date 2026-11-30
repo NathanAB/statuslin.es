@@ -184,7 +184,7 @@ export async function getPaletteThemes(db: Db, slug: string): Promise<PaletteThe
 export interface PalettePage {
   palette: Palette
   updatedAt: Date
-  /** Whether a reviewed theme is filed under it; llms.txt links only those (ADR 0014). */
+  /** Whether a reviewed theme is filed under it. Without one the page is noindex (ADR 0014). */
   reviewed: boolean
 }
 

@@ -7,7 +7,7 @@ import {
 } from '@/gallery/functions'
 import { palettePath, THEMES_PATH } from '@/lib/site'
 import { newestDate, type SitemapPage } from '@/lib/sitemap'
-import { getPalettePages } from '@/themes/queries'
+import { getPalettePages, type PalettePage } from '@/themes/queries'
 import { getPublishedModListings, type PublishedModListing } from './published-listings'
 
 async function publishedListings(): Promise<{
@@ -16,6 +16,12 @@ async function publishedListings(): Promise<{
 }> {
   const all = await getPublishedModListings(db)
   return { all, mods: all.filter((listing) => !listing.themeOnly) }
+}
+
+// A palette page of unreviewed themes alone is noindex (ADR 0014), so the sitemap and both llms
+// files list only the palette pages with a reviewed theme.
+async function reviewedPalettePages(): Promise<PalettePage[]> {
+  return (await getPalettePages(db)).filter(({ reviewed }) => reviewed)
 }
 
 // /themes is noindex while it has no cards.
@@ -29,7 +35,7 @@ function themesPages(all: PublishedModListing[]): SitemapPage[] {
 // Theme plugins' pages are noindex, so they are left out; they still count toward nothing the
 // gallery lists (ADR 0012). Unreviewed mods' pages are noindex, so they are left out (ADR 0011).
 export const sitemapWithModsForRoute = createServerOnlyFn(async (): Promise<Response> => {
-  const [{ all, mods }, palettes] = await Promise.all([publishedListings(), getPalettePages(db)])
+  const [{ all, mods }, palettes] = await Promise.all([publishedListings(), reviewedPalettePages()])
   return sitemapResponseForRoute(mods, [
     ...themesPages(all),
     ...palettes.map(({ palette, updatedAt }) => ({ path: palettePath(palette.slug), updatedAt })),
@@ -40,17 +46,14 @@ export const sitemapWithModsForRoute = createServerOnlyFn(async (): Promise<Resp
 // cards. Facets still count every mod.
 const carriesThemes = (listing: PublishedModListing) => listing.themeOnly || listing.hasThemeCards
 
-// Both files link each palette page with a reviewed theme: one of unreviewed themes alone is in
-// the sitemap only (ADR 0014).
-const palettesWithPages = async () =>
-  (await getPalettePages(db)).filter(({ reviewed }) => reviewed).map(({ palette }) => palette)
-
 export const llmsTxtWithModsForRoute = createServerOnlyFn(async (): Promise<Response> => {
-  const [{ all, mods }, palettes] = await Promise.all([publishedListings(), palettesWithPages()])
+  const [{ all, mods }, pages] = await Promise.all([publishedListings(), reviewedPalettePages()])
+  const palettes = pages.map(({ palette }) => palette)
   return llmsTxtResponseForRoute(mods, all.filter(carriesThemes), palettes)
 })
 
 export const llmsFullTxtWithModsForRoute = createServerOnlyFn(async (): Promise<Response> => {
-  const [{ all, mods }, palettes] = await Promise.all([publishedListings(), palettesWithPages()])
+  const [{ all, mods }, pages] = await Promise.all([publishedListings(), reviewedPalettePages()])
+  const palettes = pages.map(({ palette }) => palette)
   return llmsFullTxtResponseForRoute(mods, all.filter(carriesThemes), palettes)
 })

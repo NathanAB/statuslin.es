@@ -180,7 +180,7 @@ describe('sitemap with mods', () => {
     expect(xml).toContain(`<loc>${BASE}/themes</loc>\n    <lastmod>2026-10-05</lastmod>`)
   })
 
-  it('lists the page of each palette with a shown theme, dated by its newest theme, and no other', async () => {
+  it('lists the page of each palette with a reviewed theme, dated by its newest theme, and no other', async () => {
     const xml = await (await discovery.sitemapWithModsForRoute()).text()
 
     expect(xml).toContain(`<loc>${BASE}/themes/nord</loc>\n    <lastmod>2026-10-05</lastmod>`)
@@ -210,13 +210,12 @@ describe('sitemap with mods', () => {
     expect(xml).not.toContain('/mods/unreviewed/')
   })
 
-  it("leaves out a shown curated draft's slug, and lists the palette page its themes give", async () => {
+  // A palette page of unreviewed themes alone is noindex (ADR 0014).
+  it("leaves out a shown curated draft's slug, and the palette page its themes alone give", async () => {
     const xml = await (await discovery.sitemapWithModsForRoute()).text()
 
     expect(xml).not.toContain('looks-pack')
-    expect(xml).toContain(
-      `<url>\n    <loc>${BASE}/themes/catppuccin</loc>\n    <lastmod>2026-11-20</lastmod>\n  </url>`,
-    )
+    expect(xml).not.toContain(`${BASE}/themes/catppuccin`)
   })
 
   it('keeps the sitemap content type and cache header', async () => {
