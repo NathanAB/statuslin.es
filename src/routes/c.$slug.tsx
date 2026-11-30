@@ -181,7 +181,7 @@ function ConfigDetail() {
         related={
           <>
             {detail.related.length > 0 && (
-              <PageSection title="More status lines">
+              <PageSection title="More status lines" nosnippet>
                 <GalleryList>
                   {detail.related.map((r, index) => (
                     <GalleryRow
@@ -217,7 +217,7 @@ function ConfigDetail() {
               </PageSection>
             )}
             {mods.length > 0 && (
-              <PageSection title="Related mods">
+              <PageSection title="Related mods" nosnippet>
                 <GalleryList>
                   {mods.map((card, index) => (
                     <ModCard

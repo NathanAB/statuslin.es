@@ -29,6 +29,26 @@ describe('PageSection', () => {
     const region = screen.getByRole('region', { name: 'Preview' })
     expect(region.id).toBe('preview')
   })
+
+  // Cards that point at other pages shouldn't write this page's search snippet.
+  it('keeps its content out of search snippets only when asked to', () => {
+    render(
+      <>
+        <PageSection title="More like this" nosnippet>
+          <p>cards</p>
+        </PageSection>
+        <PageSection title="Preview">
+          <p>rows</p>
+        </PageSection>
+      </>,
+    )
+
+    const related = screen.getByRole('region', { name: 'More like this' })
+    expect(related.getAttribute('data-nosnippet')).toBe('')
+    expect(screen.getByRole('region', { name: 'Preview' }).hasAttribute('data-nosnippet')).toBe(
+      false,
+    )
+  })
 })
 
 // A section whose heading another component draws (the FAQ) still needs somewhere to land.

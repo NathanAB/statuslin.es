@@ -740,6 +740,14 @@ describe('mod page', () => {
     ])
   })
 
+  // Related cards describe other pages, so they stay out of this page's search snippet.
+  it('keeps more like this out of search snippets', () => {
+    renderPage({ related: RELATED })
+
+    const more = screen.getByRole('region', { name: 'More like this' })
+    expect(more.hasAttribute('data-nosnippet')).toBe(true)
+  })
+
   it('has no more like this section when nothing shares a tag', () => {
     renderPage({ related: [] })
 

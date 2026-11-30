@@ -10,12 +10,18 @@ export function PageSection({
   title,
   id,
   step,
+  nosnippet = false,
   children,
 }: {
   title: string
   id?: string
   /** The section's place in a sequence (/how-it-works's checks), in a circle before its title. */
   step?: number
+  /**
+   * Keeps the section out of Google's search snippet, for cards that describe other pages:
+   * https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag#data-nosnippet-attr
+   */
+  nosnippet?: boolean
   children: ReactNode
 }) {
   const headingId = useId()
@@ -25,7 +31,12 @@ export function PageSection({
     </Heading>
   )
   return (
-    <section id={id} aria-labelledby={headingId} className="flex flex-col gap-4">
+    <section
+      id={id}
+      aria-labelledby={headingId}
+      data-nosnippet={nosnippet ? '' : undefined}
+      className="flex flex-col gap-4"
+    >
       {step === undefined ? (
         heading
       ) : (
