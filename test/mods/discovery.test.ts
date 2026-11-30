@@ -187,10 +187,12 @@ describe('sitemap with mods', () => {
     expect(xml).not.toContain(`${BASE}/themes/dracula`)
   })
 
-  it("lists a theme plugin's page without dating /mods by it", async () => {
+  // A theme plugin's page is noindex: /themes and the palette pages carry its themes.
+  it("leaves a theme plugin's page out, without dating /mods by it", async () => {
     const xml = await (await discovery.sitemapWithModsForRoute()).text()
 
-    expect(xml).toContain(`<loc>${BASE}/mods/glow-themes</loc>\n    <lastmod>2026-10-05</lastmod>`)
+    expect(xml).not.toContain('/mods/glow-themes')
+    expect(xml).toContain(`<loc>${BASE}/mods/context-meter</loc>`)
     expect(xml).toContain(`<loc>${BASE}/mods</loc>\n    <lastmod>2026-09-30</lastmod>`)
   })
 

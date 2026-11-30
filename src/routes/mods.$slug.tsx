@@ -52,6 +52,8 @@ export const Route = createFileRoute('/mods/$slug')({
             themeCounts: mod.themeCounts,
           }),
         },
+        // A theme plugin's themes are on /themes and the palette pages, so its page is noindex.
+        ...(mod.themeOnly ? [{ name: 'robots', content: 'noindex, follow' } as const] : []),
         ...modSocialMeta(loaderData.origin, mod),
       ],
       links: [canonicalLink(modPath(mod.slug))],

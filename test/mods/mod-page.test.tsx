@@ -281,6 +281,15 @@ describe('mod page head', () => {
   it('titles a missing mod as not found', () => {
     expect(head(undefined).meta).toEqual([{ title: MOD_NOT_FOUND_TITLE }])
   })
+
+  // A theme plugin's page repeats what /themes and its palette pages show, so it stays out of
+  // Google's index while crawlers follow its links.
+  it('keeps a theme plugin out of the index, and a reviewed mod in it', () => {
+    const themePlugin = { ...MOD, themeOnly: true, themeCounts: { desktop: 0, terminal: 2 } }
+
+    expect(head(themePlugin).meta).toContainEqual({ name: 'robots', content: 'noindex, follow' })
+    expect(head(MOD).meta.filter((m) => m.name === 'robots')).toEqual([])
+  })
 })
 
 const SHOT = {

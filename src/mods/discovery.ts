@@ -5,7 +5,7 @@ import {
   llmsTxtResponseForRoute,
   sitemapResponseForRoute,
 } from '@/gallery/functions'
-import { modPath, palettePath, THEMES_PATH } from '@/lib/site'
+import { palettePath, THEMES_PATH } from '@/lib/site'
 import { newestDate, type SitemapPage } from '@/lib/sitemap'
 import { getPalettePages } from '@/themes/queries'
 import { getPublishedModListings, type PublishedModListing } from './published-listings'
@@ -13,14 +13,9 @@ import { getPublishedModListings, type PublishedModListing } from './published-l
 async function publishedListings(): Promise<{
   all: PublishedModListing[]
   mods: PublishedModListing[]
-  themePlugins: PublishedModListing[]
 }> {
   const all = await getPublishedModListings(db)
-  return {
-    all,
-    mods: all.filter((listing) => !listing.themeOnly),
-    themePlugins: all.filter((listing) => listing.themeOnly),
-  }
+  return { all, mods: all.filter((listing) => !listing.themeOnly) }
 }
 
 // /themes is noindex while it has no cards.
@@ -31,17 +26,13 @@ function themesPages(all: PublishedModListing[]): SitemapPage[] {
 
 // createServerOnlyFn keeps `db` out of the client bundle, as for the gallery's sitemap. The gallery
 // cannot query mods, so the published ones are passed in for it to count and list.
-// Theme plugins' pages are in the sitemap but count toward nothing the gallery lists (ADR 0012).
-// Unreviewed mods' pages are noindex, so they are left out (ADR 0011).
+// Theme plugins' pages are noindex, so they are left out; they still count toward nothing the
+// gallery lists (ADR 0012). Unreviewed mods' pages are noindex, so they are left out (ADR 0011).
 export const sitemapWithModsForRoute = createServerOnlyFn(async (): Promise<Response> => {
-  const [{ all, mods, themePlugins }, palettes] = await Promise.all([
-    publishedListings(),
-    getPalettePages(db),
-  ])
+  const [{ all, mods }, palettes] = await Promise.all([publishedListings(), getPalettePages(db)])
   return sitemapResponseForRoute(mods, [
     ...themesPages(all),
     ...palettes.map(({ palette, updatedAt }) => ({ path: palettePath(palette.slug), updatedAt })),
-    ...themePlugins.map((plugin) => ({ path: modPath(plugin.slug), updatedAt: plugin.updatedAt })),
   ])
 })
 
