@@ -1,5 +1,4 @@
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
-import { liveComparePages } from '@/compare/pages'
 import { db } from '@/db'
 import { FACET_BY_SLUG, tagKeywords } from '@/gallery/facets'
 import { resolveSourceHtml } from '@/lib/highlight'
@@ -62,24 +61,20 @@ export const sitemapResponseForRoute = createServerOnlyFn(
 const BEST_LIMIT = 10
 
 /**
- * The best page and the live comparison pages, each dated by the newest status line it lists
- * going live. The best page ranks by copies, so its newest copy dates it too, as its "as of" line
- * does; a comparison page also counts its tools' fact check.
+ * The best page, dated by the newest status line it lists going live. It ranks by copies, so its
+ * newest copy dates it too, as its "as of" line does. The comparison pages are noindex, so the
+ * sitemap leaves them out.
  */
 async function datedListingPages(
   configs: Array<{ slug: string; updatedAt: Date }>,
 ): Promise<SitemapPage[]> {
-  const [cards, latestCopyAt] = await Promise.all([getCardsByCopies(db), getLatestCopyAt(db)])
+  const [cards, latestCopyAt] = await Promise.all([
+    getCardsByCopies(db, { limit: BEST_LIMIT }),
+    getLatestCopyAt(db),
+  ])
   const liveSince = new Map(configs.map((c) => [c.slug, c.updatedAt]))
-  const listed = (slugs: string[]) => slugs.map((slug) => liveSince.get(slug) ?? null)
-  const bestSlugs = cards.slice(0, BEST_LIMIT).map((card) => card.slug)
-  return [
-    { path: '/status-lines/best', updatedAt: newestDate([latestCopyAt, ...listed(bestSlugs)]) },
-    ...liveComparePages(cards).map((page) => ({
-      path: page.path,
-      updatedAt: newestDate([new Date(page.verifiedAt), ...listed(page.slugs)]),
-    })),
-  ]
+  const listed = cards.map((card) => liveSince.get(card.slug) ?? null)
+  return [{ path: '/status-lines/best', updatedAt: newestDate([latestCopyAt, ...listed]) }]
 }
 
 /** `latestCopy` dates the page by its data, the UTC day of the newest copy, not the request day,

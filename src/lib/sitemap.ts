@@ -29,7 +29,7 @@ export interface SitemapMod {
   updatedAt: Date
 }
 
-/** A page dated by what it lists (the best page, comparisons); `updatedAt` null omits the date. */
+/** A page dated by what it lists (the best page, /themes); `updatedAt` null omits the date. */
 export interface SitemapPage {
   path: string
   updatedAt: Date | null

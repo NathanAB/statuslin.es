@@ -23,8 +23,6 @@ vi.mock('@tanstack/react-start', () => ({
 const BASE = 'https://statuslin.es'
 // Enough shared jobs with both compared tools for a config to be listed on their pages.
 const COMPARE_JOBS = ['git', 'cost', 'quota']
-// src/compare/tools.ts: both tools' facts were last checked on this day.
-const TOOLS_VERIFIED_AT = '2026-09-24'
 const AUTHOR_ID = 'seed-configs-author'
 
 const closers: Array<() => Promise<void>> = []
@@ -101,13 +99,10 @@ describe('sitemap lastmod when the newest copy is the newest change', () => {
     expect(entryFor(xml, '/status-lines/best')).toContain('<lastmod>2026-10-14</lastmod>')
   })
 
-  it('dates a comparison page by its tool facts check when every listed status line is older', () => {
-    expect(entryFor(xml, '/alternatives/ccstatusline')).toContain(
-      `<lastmod>${TOOLS_VERIFIED_AT}</lastmod>`,
-    )
-    expect(entryFor(xml, '/compare/ccstatusline-vs-claude-powerline')).toContain(
-      `<lastmod>${TOOLS_VERIFIED_AT}</lastmod>`,
-    )
+  // The comparison pages repeat the gallery's listings, so they are noindex and unlisted (#352).
+  it('leaves out the comparison pages, live as they are', () => {
+    expect(xml).not.toContain('/alternatives/')
+    expect(xml).not.toContain('/compare/')
   })
 })
 
@@ -149,10 +144,6 @@ describe('sitemap lastmod when a listed status line went live last', () => {
 
   it('dates the best page by a listed status line approved after the newest copy', () => {
     expect(entryFor(xml, '/status-lines/best')).toContain('<lastmod>2026-10-03</lastmod>')
-  })
-
-  it('dates a comparison page by a listed status line approved after its facts check', () => {
-    expect(entryFor(xml, '/alternatives/ccstatusline')).toContain('<lastmod>2026-10-03</lastmod>')
   })
 
   it('dates a submitted mod by its approval, not by when its version was created', () => {
