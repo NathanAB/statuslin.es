@@ -47,7 +47,9 @@ uses it. Running `up` again on a healthy instance changes nothing; on one that i
 unhealthy it stops and tells you to run `down`.
 
 The database starts empty: no published status lines, no mods. Each feature file says what state
-it needs and how to create it through the app.
+it needs and how to create it through the app. For a feature that reads listings rather than
+creates them, `.claude/skills/verify/scripts/verify-instance.sh populate` copies the dev DB's
+listings into the verify DB after `up` (see "Fresh and populated instances" in the features README).
 
 The server hot-reloads code from the working tree, so code edits apply without a restart. A new
 migration does not: run `down`, then `up` (`doctor`'s migration count catches a stale schema).
@@ -169,7 +171,7 @@ ones. If Docker is down it says the DB wasn't dropped; run `down` again once it'
 
 ## Helpers
 
-`scripts/verify-instance.sh` is the only helper. Subcommands: `up`, `doctor`,
+`scripts/verify-instance.sh` is the only helper. Subcommands: `up`, `populate`, `doctor`,
 `login <admin|author>`, `ab <anon|admin|author> <agent-browser args>`, `errors <role>`,
 `copy-spy <role>`, `copied <role>`, `sql "<query>"`, `db-url`, `evidence <feature-id>`, `down`.
 Repo scripts it builds on: `scripts/dev-login.ts` (session cookie), `bun run db:migrate`,

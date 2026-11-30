@@ -19,8 +19,9 @@ port 3110; with another `VERIFY_PORT`, swap the port.
 
 - A fresh DB can't reach some states through the app: gallery paging needs more than ten published
   items, and mods need GitHub and E2B to submit. Features that need those say so. Drive them on a
-  populated instance, one whose verify DB already holds published rows copied from another local
-  DB (the [buddy guide](./buddy-guide.md) has the `pg_dump` recipe for mods), or report them skipped.
+  populated instance: after `H up`, `H populate` copies the dev DB's status lines, mods, themes,
+  unreviewed mods and their users into the verify DB, and prints what it copied. When the dev DB
+  lacks the rows a feature needs, report it skipped.
 - When the instance on 3110 is populated and shared, run the flows that write rows (submit, review,
   copy counts, sign-out) on a second, fresh one: `VERIFY_PORT=3111 H up`, then the same port on
   every call, and `VERIFY_PORT=3111 H down` when done. On the shared one, remove the residue of
