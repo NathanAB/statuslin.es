@@ -155,11 +155,11 @@ describe('sitemap with mods', () => {
     )
   })
 
-  it('counts mods toward the gallery pages it lists', async () => {
+  // A numbered gallery page repeats the home page's listings, so it stays out of the sitemap.
+  it('lists no numbered gallery page, though the items fill more than one', async () => {
     const xml = await (await discovery.sitemapWithModsForRoute()).text()
 
-    expect(xml).toContain(`<loc>${BASE}/?page=2</loc>`)
-    expect(xml).not.toContain(`<loc>${BASE}/?page=3</loc>`)
+    expect(xml).not.toContain('?page=')
   })
 
   it('lists a facet that mods make indexable, dated by its newest mod', async () => {

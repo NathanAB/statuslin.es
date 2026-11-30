@@ -19,7 +19,6 @@ import {
   getRelatedConfigs,
   isIndexableFacet,
   liveFacetLinks,
-  PAGE_SIZE,
   primaryFacet,
   resolveLiveFacet,
 } from './queries'
@@ -29,11 +28,11 @@ import { rankedCard } from './why-line'
 
 /**
  * The `/sitemap.xml` response. src/gallery cannot query mods, so the caller passes the published
- * ones in; they count toward the gallery pages, the facets and the dates like status lines. Lives
- * here (not in the route file) because route files can't import the db client directly — they
- * reach gallery data through this module, the same way the og image routes call into
- * `@/og/routes`. Keeps `updatedAt` a real `Date` by avoiding the server-fn RPC boundary that would
- * serialize it to a string.
+ * ones in; they count toward the facets and the dates like status lines. Lives here (not in the
+ * route file) because route files can't import the db client directly — they reach gallery data
+ * through this module, the same way the og image routes call into `@/og/routes`. Keeps
+ * `updatedAt` a real `Date` by avoiding the server-fn RPC boundary that would serialize it to a
+ * string.
  */
 // createServerOnlyFn keeps `db` (and the whole postgres driver) out of the CLIENT bundle: this
 // module is imported by client components for the server functions below, and a plain function
@@ -52,9 +51,8 @@ export const sitemapResponseForRoute = createServerOnlyFn(
       .filter((facet) => isIndexableFacet(facet.slug, stats))
       .map((facet) => ({ slug: facet.slug, latest: stats.get(facet.slug)?.latest ?? null }))
     const configs = await getPublishedSlugsForSitemap(db)
-    const pageCount = Math.max(1, Math.ceil((configs.length + mods.length) / PAGE_SIZE))
     const listingPages = [...(await datedListingPages(configs)), ...otherPages]
-    return sitemapResponse(siteUrl(), configs, facets, pageCount, listingPages, mods)
+    return sitemapResponse(siteUrl(), configs, facets, listingPages, mods)
   },
 )
 

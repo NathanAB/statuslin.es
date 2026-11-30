@@ -84,7 +84,6 @@ function buildSitemapXml(
   base: string,
   configs: SitemapConfig[],
   facets: SitemapFacet[],
-  pageCount: number,
   listingPages: SitemapPage[],
   mods: SitemapMod[],
 ): string {
@@ -96,10 +95,6 @@ function buildSitemapXml(
     ...STATIC_PAGES.map((page) => urlEntry(`${base}${page.path}`, page.lastmod)),
     ...listingPages.map((page) => urlEntry(`${base}${page.path}`, isoDay(page.updatedAt))),
   ]
-  const pageEntries: string[] = []
-  for (let page = 2; page <= pageCount; page++) {
-    pageEntries.push(urlEntry(`${base}/?page=${page}`, homepageLastmod))
-  }
   const facetEntries = facets.map((f) =>
     urlEntry(
       `${base}/status-lines/${f.slug}`,
@@ -119,13 +114,7 @@ function buildSitemapXml(
             urlEntry(`${base}${modPath(m.slug)}`, m.updatedAt.toISOString().slice(0, 10)),
           ),
         ]
-  const body = [
-    ...staticEntries,
-    ...pageEntries,
-    ...facetEntries,
-    ...configEntries,
-    ...modEntries,
-  ].join('\n')
+  const body = [...staticEntries, ...facetEntries, ...configEntries, ...modEntries].join('\n')
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`
 }
 
@@ -137,11 +126,10 @@ export function sitemapResponse(
   base: string,
   configs: SitemapConfig[],
   facets: SitemapFacet[],
-  pageCount = 1,
   listingPages: SitemapPage[] = [],
   mods: SitemapMod[] = [],
 ): Response {
-  return new Response(buildSitemapXml(base, configs, facets, pageCount, listingPages, mods), {
+  return new Response(buildSitemapXml(base, configs, facets, listingPages, mods), {
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',
       'Cache-Control': 'max-age=3600',

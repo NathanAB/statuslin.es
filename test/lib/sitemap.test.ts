@@ -55,16 +55,14 @@ describe('sitemapResponse', () => {
     expect(entryFor(xml, `${BASE}${path}`)).toContain(`<lastmod>${dates.modified}</lastmod>`)
   })
 
-  it('lists unfiltered gallery pages after page 1', async () => {
+  // A numbered gallery page repeats the home page's listings: it loads, but isn't listed.
+  it('lists no numbered gallery page, however many configs there are', async () => {
     const configs = Array.from({ length: 21 }, (_, i) => ({
       slug: `line-${i}`,
       updatedAt: new Date('2026-04-05T00:00:00Z'),
     }))
-    const xml = await sitemapResponse(BASE, configs, [], 3).text()
-    expect(xml).toContain(`<loc>${BASE}/?page=2</loc>`)
-    expect(xml).toContain(`<loc>${BASE}/?page=3</loc>`)
-    expect(xml).not.toContain(`<loc>${BASE}/?page=1</loc>`)
-    expect(xml).not.toContain(`<loc>${BASE}/?page=4</loc>`)
+    const xml = await sitemapResponse(BASE, configs, []).text()
+    expect(xml).not.toContain('?page=')
   })
 
   it('emits a config url with a date-only lastmod from updatedAt', async () => {
@@ -77,15 +75,14 @@ describe('sitemapResponse', () => {
     expect(entryFor(xml, `${BASE}/c/my-line`)).toContain('<lastmod>2026-04-05</lastmod>')
   })
 
-  it('dates the homepage and its pages from the newest config, and the guide from its edit date', async () => {
+  it('dates the homepage from the newest config, and the guide from its edit date', async () => {
     const configs = Array.from({ length: 11 }, (_, i) => ({
       slug: `line-${i}`,
       updatedAt: new Date(i === 3 ? '2026-05-06T00:00:00Z' : '2026-03-04T00:00:00Z'),
     }))
-    const xml = await sitemapResponse(BASE, configs, [], 2).text()
+    const xml = await sitemapResponse(BASE, configs, []).text()
 
     expect(entryFor(xml, BASE)).toContain('<lastmod>2026-05-06</lastmod>')
-    expect(entryFor(xml, `${BASE}/?page=2`)).toContain('<lastmod>2026-05-06</lastmod>')
     expect(entryFor(xml, `${BASE}/guide`)).toContain('<lastmod>2026-10-23</lastmod>')
     for (const path of ['/resources', '/terms']) {
       expect(entryFor(xml, `${BASE}${path}`)).not.toContain('<lastmod>')
@@ -107,16 +104,18 @@ describe('sitemapResponse', () => {
     expect(xml).toContain(`<loc>${BASE}/c/a&lt;b&gt;c</loc>`)
   })
 
-  it('lists the best page and the live comparison pages', async () => {
-    const xml = await sitemapResponse(BASE, [], [], 1, [
-      { path: '/status-lines/best', updatedAt: null },
-      { path: '/alternatives/ccstatusline', updatedAt: new Date('2026-09-24T00:00:00Z') },
-    ]).text()
+  it('lists each listing page passed in, dated when it has a date', async () => {
+    const xml = await sitemapResponse(
+      BASE,
+      [],
+      [],
+      [
+        { path: '/status-lines/best', updatedAt: null },
+        { path: '/themes', updatedAt: new Date('2026-09-24T00:00:00Z') },
+      ],
+    ).text()
     expect(entryFor(xml, `${BASE}/status-lines/best`)).not.toContain('<lastmod>')
-    expect(entryFor(xml, `${BASE}/alternatives/ccstatusline`)).toContain(
-      '<lastmod>2026-09-24</lastmod>',
-    )
-    expect(xml).not.toContain(`<loc>${BASE}/compare/`)
+    expect(entryFor(xml, `${BASE}/themes`)).toContain('<lastmod>2026-09-24</lastmod>')
   })
 
   it('lists live facets with their newest-config lastmod', async () => {
@@ -157,7 +156,6 @@ describe('sitemapResponse with mods', () => {
       BASE,
       [],
       [],
-      1,
       [],
       [
         { slug: 'meter', updatedAt: new Date('2026-09-01T00:00:00Z') },
@@ -170,17 +168,15 @@ describe('sitemapResponse with mods', () => {
     )
   })
 
-  it('dates the homepage and its pages from a mod newer than every status line', async () => {
+  it('dates the homepage from a mod newer than every status line', async () => {
     const xml = await sitemapResponse(
       BASE,
       [{ slug: 'line', updatedAt: new Date('2026-09-01T00:00:00Z') }],
       [],
-      2,
       [],
       [{ slug: 'meter', updatedAt: new Date('2026-10-02T00:00:00Z') }],
     ).text()
 
     expect(xml).toContain(`<loc>${BASE}</loc>\n    <lastmod>2026-10-02</lastmod>`)
-    expect(xml).toContain(`<loc>${BASE}/?page=2</loc>\n    <lastmod>2026-10-02</lastmod>`)
   })
 })
