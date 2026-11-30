@@ -57,7 +57,7 @@ beforeAll(async () => {
       title: 'Context Meter',
       description: 'Shows how full\n the context is',
       copyCount: 3,
-      allTags: ['minimal'],
+      allTags: ['cost'],
     })
     .where(eq(schema.mods.id, meter.modId))
   await db
@@ -65,9 +65,9 @@ beforeAll(async () => {
     .set({ createdAt: new Date('2026-09-30T12:00:00Z') })
     .where(eq(schema.modVersions.id, meter.versionId))
   // A full first page of status lines, so the one mod alone spills onto page 2. Two of them are
-  // minimal: with the minimal mod that makes three, enough to index the facet.
+  // tagged cost: with the cost mod that makes three, enough to index the facet.
   for (let i = 0; i < PAGE_SIZE; i++) {
-    await addPublishedConfig(db, `line-${i}`, { allTags: i < 2 ? ['minimal'] : [] })
+    await addPublishedConfig(db, `line-${i}`, { allTags: i < 2 ? ['cost'] : [] })
   }
   await db.update(schema.configs).set({ createdAt: new Date('2026-09-01T00:00:00Z') })
   await setConfigCopy('line-0', LINE_COPY)
@@ -165,9 +165,7 @@ describe('sitemap with mods', () => {
   it('lists a facet that mods make indexable, dated by its newest mod', async () => {
     const xml = await (await discovery.sitemapWithModsForRoute()).text()
 
-    expect(xml).toContain(
-      `<loc>${BASE}/status-lines/minimal</loc>\n    <lastmod>2026-09-30</lastmod>`,
-    )
+    expect(xml).toContain(`<loc>${BASE}/status-lines/cost</loc>\n    <lastmod>2026-09-30</lastmod>`)
   })
 
   it('dates the homepage from a mod newer than every status line', async () => {
@@ -272,7 +270,7 @@ describe('llms.txt with mods', () => {
     const txt = await (await discovery.llmsTxtWithModsForRoute()).text()
 
     expect(txt).toContain(
-      `[Minimal Claude Code status lines and mods](${BASE}/status-lines/minimal)`,
+      `[Claude Code status lines and mods that track cost](${BASE}/status-lines/cost)`,
     )
   })
 
@@ -313,7 +311,7 @@ describe('llms-full.txt with mods', () => {
       [
         `### [line-0](${BASE}/c/line-0)`,
         '',
-        '- Tags: minimal',
+        '- Tags: cost',
         '- Summary: Prints hi.',
         '- How it works:',
         '  1. Runs `echo hi`.',
@@ -327,7 +325,7 @@ describe('llms-full.txt with mods', () => {
         '',
         '- Description: Shows how full the context is',
         '- Installed 3 times.',
-        '- Tags: minimal',
+        '- Tags: cost',
         '- Summary: Shows how full the context window is.',
         '- How it works:',
         '  1. Reads the session usage.',
@@ -362,7 +360,7 @@ describe('llms-full.txt with mods', () => {
   it('treats page copy stored in an older format as missing', async () => {
     const txt = await (await discovery.llmsFullTxtWithModsForRoute()).text()
 
-    expect(txt).toContain(`### [line-1](${BASE}/c/line-1)\n\n- Tags: minimal\n\n###`)
+    expect(txt).toContain(`### [line-1](${BASE}/c/line-1)\n\n- Tags: cost\n\n###`)
     expect(txt).not.toContain('Copy in an older format.')
   })
 
@@ -378,7 +376,7 @@ describe('llms-full.txt with mods', () => {
   it('links a facet that mods make indexable', async () => {
     const txt = await (await discovery.llmsFullTxtWithModsForRoute()).text()
 
-    expect(txt).toContain(`(${BASE}/status-lines/minimal)`)
+    expect(txt).toContain(`(${BASE}/status-lines/cost)`)
   })
 
   it('has the llms.txt content type and cache header', async () => {

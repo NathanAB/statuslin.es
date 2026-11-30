@@ -49,10 +49,9 @@ export const sitemapResponseForRoute = createServerOnlyFn(
     otherPages: SitemapPage[] = [],
   ): Promise<Response> => {
     const stats = await getFacetStats(db, mods)
-    const facets = liveFacetLinks(stats).map((facet) => ({
-      slug: facet.slug,
-      latest: stats.get(facet.slug)?.latest ?? null,
-    }))
+    const facets = liveFacetLinks(stats)
+      .filter((facet) => isIndexableFacet(facet.slug, stats))
+      .map((facet) => ({ slug: facet.slug, latest: stats.get(facet.slug)?.latest ?? null }))
     const configs = await getPublishedSlugsForSitemap(db)
     const pageCount = Math.max(1, Math.ceil((configs.length + mods.length) / PAGE_SIZE))
     const listingPages = [...(await datedListingPages(configs)), ...otherPages]
@@ -99,8 +98,8 @@ export const getBestPage = createServerFn({ method: 'GET' }).handler(() =>
 )
 
 /**
- * The live facets llms.txt and llms-full.txt link, by page heading. Lists only indexable page
- * facets that meet the shared inventory threshold, counting the published mods passed in.
+ * The live facets llms.txt and llms-full.txt link, by page heading. Lists the promoted page
+ * facets, those that meet the shared inventory threshold, counting the published mods passed in.
  */
 async function llmsFacets(mods: FacetMod[]): Promise<Array<{ slug: string; label: string }>> {
   const stats = await getFacetStats(db, mods)
@@ -238,7 +237,7 @@ export const getFacetPage = createServerFn({ method: 'GET' })
         // gamble the sitemapResponseForRoute comment above warns about; the page only
         // needs the display string anyway.
         updated: stats.get(facet.slug)?.latest?.toISOString().slice(0, 10) ?? null,
-        // Other indexable facets that meet the shared threshold, for "more ways to browse".
+        // Other promoted facets, those that meet the shared threshold, for "more ways to browse".
         otherFacets: liveFacetLinks(stats, facet.slug),
       }
     }),

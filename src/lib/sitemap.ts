@@ -35,7 +35,7 @@ export interface SitemapPage {
   updatedAt: Date | null
 }
 
-/** Indexable facet pages the sitemap should list (already filtered to the shared threshold). */
+/** Facet pages the sitemap should list, already filtered to the indexable ones. */
 export interface SitemapFacet {
   slug: string
   latest: Date | null

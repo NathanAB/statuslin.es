@@ -12,6 +12,19 @@ type Db = PgDatabase<any, typeof import('@/db/schema')>
 /** Minimum published inventory before a facet is surfaced to crawlers and cross-facet discovery. */
 export const MIN_INDEXABLE_FACET_CONFIGS = 3
 
+/**
+ * The facets whose pages Google may index: the ones that earned 3 or more Google clicks in the 90
+ * days to 2026-11-28. Every other facet page is noindex and out of the sitemap until it says
+ * something the others don't (https://github.com/NathanAB/statuslin.es/issues/351).
+ */
+export const INDEXABLE_FACET_SLUGS: ReadonlySet<string> = new Set([
+  'token-usage',
+  'themed',
+  'quota',
+  'git',
+  'cost',
+])
+
 /** A published mod as facet stats see it. `updatedAt` is its current version's date, when known. */
 export interface FacetMod {
   tags: string[]
@@ -124,31 +137,36 @@ export function resolveLiveFacet(slug: string, stats: Map<string, FacetStats>): 
   return (stats.get(facet.slug)?.count ?? 0) >= 1 ? facet : null
 }
 
-/** Whether a known facet has enough published inventory to be indexed and promoted. */
-export function isIndexableFacet(slug: string, stats: Map<string, FacetStats>): boolean {
+/** Whether a known facet has enough published inventory to be linked and promoted. */
+export function isPromotedFacet(slug: string, stats: Map<string, FacetStats>): boolean {
   return (stats.get(slug)?.count ?? 0) >= MIN_INDEXABLE_FACET_CONFIGS
 }
 
-/** A status line's first indexable topic, with the short name its breadcrumb shows: "Git". */
+/** Whether Google may index a facet's page: it is on the fixed list and promoted. */
+export function isIndexableFacet(slug: string, stats: Map<string, FacetStats>): boolean {
+  return INDEXABLE_FACET_SLUGS.has(slug) && isPromotedFacet(slug, stats)
+}
+
+/** A status line's first promoted topic, with the short name its breadcrumb shows: "Git". */
 export function primaryFacet(
   tags: string[],
   stats: Map<string, FacetStats>,
 ): { slug: string; topic: string } | null {
   for (const slug of tags) {
     const facet = FACET_BY_SLUG.get(slug)
-    if (facet?.page && isIndexableFacet(slug, stats)) {
+    if (facet?.page && isPromotedFacet(slug, stats)) {
       return { slug, topic: facetTopicName(facet) }
     }
   }
   return null
 }
 
-/** Links for every indexable facet, optionally excluding the current one. */
+/** Links for every promoted facet, optionally excluding the current one. */
 export function liveFacetLinks(
   stats: Map<string, FacetStats>,
   excludeSlug?: string,
 ): Array<{ slug: string; chipLabel: string }> {
   return FACETS.filter(
-    (f) => f.page && f.slug !== excludeSlug && isIndexableFacet(f.slug, stats),
+    (f) => f.page && f.slug !== excludeSlug && isPromotedFacet(f.slug, stats),
   ).map((f) => ({ slug: f.slug, chipLabel: f.chipLabel }))
 }

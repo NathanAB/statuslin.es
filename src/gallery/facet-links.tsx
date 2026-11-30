@@ -7,7 +7,7 @@ import { facetTopicName } from './facet-page-copy'
 import { FACETS } from './facets'
 
 /**
- * A facet page's topics, under its heading: this facet and the other indexable ones in registry
+ * A facet page's topics, under its heading: this facet and the other promoted ones in registry
  * order, this one marked as the current page.
  */
 export function FacetTopicLinks({
