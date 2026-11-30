@@ -5,11 +5,10 @@ import {
   llmsTxtResponseForRoute,
   sitemapResponseForRoute,
 } from '@/gallery/functions'
-import { modPath, palettePath, THEMES_PATH, unreviewedModPath } from '@/lib/site'
+import { modPath, palettePath, THEMES_PATH } from '@/lib/site'
 import { newestDate, type SitemapPage } from '@/lib/sitemap'
 import { getPalettePages } from '@/themes/queries'
 import { getPublishedModListings, type PublishedModListing } from './published-listings'
-import { listUnreviewedMods } from './unreviewed-queries'
 
 async function publishedListings(): Promise<{
   all: PublishedModListing[]
@@ -32,22 +31,17 @@ function themesPages(all: PublishedModListing[]): SitemapPage[] {
 
 // createServerOnlyFn keeps `db` out of the client bundle, as for the gallery's sitemap. The gallery
 // cannot query mods, so the published ones are passed in for it to count and list.
-// Theme plugins' and unreviewed mods' pages are in the sitemap but count toward nothing the gallery
-// lists (ADR 0011, ADR 0012).
+// Theme plugins' pages are in the sitemap but count toward nothing the gallery lists (ADR 0012).
+// Unreviewed mods' pages are noindex, so they are left out (ADR 0011).
 export const sitemapWithModsForRoute = createServerOnlyFn(async (): Promise<Response> => {
-  const [{ all, mods, themePlugins }, unreviewed, palettes] = await Promise.all([
+  const [{ all, mods, themePlugins }, palettes] = await Promise.all([
     publishedListings(),
-    listUnreviewedMods(db),
     getPalettePages(db),
   ])
   return sitemapResponseForRoute(mods, [
     ...themesPages(all),
     ...palettes.map(({ palette, updatedAt }) => ({ path: palettePath(palette.slug), updatedAt })),
     ...themePlugins.map((plugin) => ({ path: modPath(plugin.slug), updatedAt: plugin.updatedAt })),
-    ...unreviewed.map((mod) => ({
-      path: unreviewedModPath(mod.owner, mod.pluginName),
-      updatedAt: mod.checkedAt,
-    })),
   ])
 })
 

@@ -176,7 +176,6 @@ export interface UnreviewedModLink {
   owner: string
   pluginName: string
   description: string
-  checkedAt: Date
 }
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
@@ -196,7 +195,6 @@ export async function listUnreviewedMods(db: Db): Promise<UnreviewedModLink[]> {
         owner: unreviewedMods.owner,
         pluginName: unreviewedMods.pluginName,
         description: unreviewedMods.description,
-        checkedAt: unreviewedMods.checkedAt,
       })
       .from(unreviewedMods)
       .where(not(exists(takeovers(db, unreviewedMods)))),
@@ -205,7 +203,6 @@ export async function listUnreviewedMods(db: Db): Promise<UnreviewedModLink[]> {
         owner: versionOwner,
         pluginName: mods.pluginName,
         description: mods.description,
-        checkedAt: modVersions.createdAt,
       })
       .from(mods)
       .innerJoin(modVersions, eq(modVersions.id, mods.currentVersionId))

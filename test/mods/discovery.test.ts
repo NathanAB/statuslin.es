@@ -203,21 +203,16 @@ describe('sitemap with mods', () => {
     expect(xml).not.toContain('/mods/removed-mod')
   })
 
-  it("lists each unreviewed mod's page with the day it was checked, unless it redirects", async () => {
+  // Unreviewed pages are noindex since the pilot ended early (ADR 0011).
+  it('leaves every unreviewed mod page out', async () => {
     const xml = await (await discovery.sitemapWithModsForRoute()).text()
 
-    expect(xml).toContain(
-      `<url>\n    <loc>${BASE}/mods/unreviewed/OctoCat/token-meter</loc>\n    <lastmod>2026-11-12</lastmod>\n  </url>`,
-    )
-    expect(xml).not.toContain('/mods/unreviewed/octocat/meter')
+    expect(xml).not.toContain('/mods/unreviewed/')
   })
 
-  it("lists a shown curated draft's unreviewed page, never its slug, and the palette page its themes give", async () => {
+  it("leaves out a shown curated draft's slug, and lists the palette page its themes give", async () => {
     const xml = await (await discovery.sitemapWithModsForRoute()).text()
 
-    expect(xml).toContain(
-      `<url>\n    <loc>${BASE}/mods/unreviewed/Ada/looks</loc>\n    <lastmod>2026-11-20</lastmod>\n  </url>`,
-    )
     expect(xml).not.toContain('looks-pack')
     expect(xml).toContain(
       `<url>\n    <loc>${BASE}/themes/catppuccin</loc>\n    <lastmod>2026-11-20</lastmod>\n  </url>`,

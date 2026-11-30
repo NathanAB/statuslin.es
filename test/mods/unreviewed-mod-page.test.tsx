@@ -243,10 +243,12 @@ describe('unreviewed mod head', () => {
     expect(new URL(canonical?.href ?? '').pathname).toBe('/mods/unreviewed/OctoCat/meter')
   })
 
-  it('stays indexable and carries no install JSON-LD', () => {
+  it('is noindex and carries no install JSON-LD', () => {
     const { meta, scripts } = head()
 
-    expect(meta.some((tag) => tag.name === 'robots')).toBe(false)
+    expect(meta.filter((tag) => tag.name === 'robots')).toEqual([
+      { name: 'robots', content: 'noindex, follow' },
+    ])
     expect(scripts ?? []).toEqual([])
   })
 })

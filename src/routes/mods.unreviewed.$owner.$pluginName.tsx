@@ -32,6 +32,9 @@ export const Route = createFileRoute('/mods/unreviewed/$owner/$pluginName')({
       meta: [
         { title },
         { name: 'description', content: description },
+        // The pilot ended early: 0 search impressions in 18 days, and Google never crawled
+        // these pages (ADR 0011).
+        { name: 'robots', content: 'noindex, follow' },
         ...staticPageSocialMeta({ path, title, description }),
       ],
       links: [canonicalLink(path)],
