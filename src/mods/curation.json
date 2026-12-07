@@ -131,7 +131,7 @@
   {
     "repoUrl": "https://github.com/karanb192/cache-tax",
     "path": "",
-    "commitSha": "535ff33225e666e605e731d78f5ac5efe243c7c3",
+    "commitSha": "e9446e02127edb7bd038faa8247ac6e1af5bba14",
     "pluginName": "cache-tax",
     "title": "Cache Tax",
     "inputSteps": [
@@ -149,7 +149,7 @@
   {
     "repoUrl": "https://github.com/data-goblin/claude-code-filetree",
     "path": "",
-    "commitSha": "56de6f0684653a4e2f165ce9229ff54290a3417d",
+    "commitSha": "ed9ef590ccbeda26515eafa2309ab036dc971a7b",
     "pluginName": "filetree",
     "title": "Filetree",
     "inputSteps": [
@@ -400,7 +400,7 @@
   {
     "repoUrl": "https://github.com/YeonwooSung/my-claude-code-mods",
     "path": "time-machine",
-    "commitSha": "93fa0f7e84e37705da049ef2727530ec01af3dd9",
+    "commitSha": "d01428f2e104f707bca5a4669729cd120a929b1b",
     "pluginName": "time-machine",
     "title": "Time Machine",
     "inputSteps": [
@@ -417,7 +417,7 @@
   {
     "repoUrl": "https://github.com/YeonwooSung/my-claude-code-mods",
     "path": "context-inspector",
-    "commitSha": "93fa0f7e84e37705da049ef2727530ec01af3dd9",
+    "commitSha": "d01428f2e104f707bca5a4669729cd120a929b1b",
     "pluginName": "context-inspector",
     "title": "Context Inspector",
     "inputSteps": [
@@ -435,7 +435,7 @@
   {
     "repoUrl": "https://github.com/YeonwooSung/my-claude-code-mods",
     "path": "pin-memo",
-    "commitSha": "93fa0f7e84e37705da049ef2727530ec01af3dd9",
+    "commitSha": "d01428f2e104f707bca5a4669729cd120a929b1b",
     "pluginName": "pin-memo",
     "title": "Pin Memo",
     "inputSteps": [
@@ -998,7 +998,7 @@
   {
     "repoUrl": "https://github.com/karanb192/horcrux",
     "path": "",
-    "commitSha": "bcac596e6b32d25b982861e6eda60fb49901d484",
+    "commitSha": "db4cea44d56c8a689ba89c653344595ed9cf6632",
     "pluginName": "horcrux",
     "title": "Horcrux",
     "desktopThemes": [
@@ -1406,7 +1406,7 @@
   {
     "repoUrl": "https://github.com/Geisson19/claude-vague",
     "path": "",
-    "commitSha": "b3fa03e2604cb09cbb938a82128576d2db2f2e2d",
+    "commitSha": "63af5b3bd3338c75a9d95a75c336c16b8a9d5a3a",
     "pluginName": "vague",
     "title": "Vague",
     "desktopThemes": [
