@@ -26,7 +26,7 @@ import {
  * Run:  bun run build:e2b-mod-template
  */
 
-const CLAUDE_CODE_VERSION = '2.1.309'
+const CLAUDE_CODE_VERSION = '2.1.337'
 const XTERM_HEADLESS_VERSION = '6.0.0'
 
 /**
@@ -41,13 +41,13 @@ export const MOD_TEMPLATE_PACKAGES = [
     name: '@anthropic-ai/claude-code',
     version: CLAUDE_CODE_VERSION,
     integrity:
-      'sha512-+lBYZRuXOJpiKJcRv/CK7gF+5UFNWyJE7hSxkgGUKDZOWgANl9MAabfTkrJk183Tp3B0Nv4xF/DU1t0BaKXOPw==',
+      'sha512-JuH7xI6IzMtpOGblBFQMN9kAWw9WHT5HV8qkg2ITNAjV/57NdLyGASQAfm01lNDl5tnRcP1DHnB+m+sVmQ4GCw==',
   },
   {
     name: '@anthropic-ai/claude-code-linux-x64',
     version: CLAUDE_CODE_VERSION,
     integrity:
-      'sha512-36D6kMC0fWdWLwBA8XYaJTSTXEWvw0Kc3WQYqterieKDtplIfUsE5jurZAYilhzOeF+uNL9SNn4DkwhQmUrRMg==',
+      'sha512-Wce/AADPVSsX4txVsbtajQ8dHgqUZo5JP6DskT91BUHEMsnzlO4oodZMXpc8skllMfIdj6s3sd6ClGQ6ebnOAg==',
   },
   {
     name: '@xterm/headless',
@@ -62,7 +62,7 @@ export const MOD_TEMPLATE_PACKAGES = [
  * by two fresh installs of this version on E2B's base image. Update it with the version.
  */
 export const CLAUDE_CODE_BINARY_SHA256 =
-  '4d704a8aecbe038affa3000f498ae17c1b4f753add8facb8764120affc99b658'
+  'e102f5752019657477a0f39f9c8eed2bab7bf99e6adbbe4be10f939a8990e282'
 
 const MATCHES_CLAUDE_CODE_BINARY_PIN = `echo "${CLAUDE_CODE_BINARY_SHA256}  ${SANDBOX_CLAUDE_CODE_BIN}" | sha256sum -c -`
 

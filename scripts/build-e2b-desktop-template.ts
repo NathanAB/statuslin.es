@@ -31,13 +31,13 @@ import { buildSnapshot, hardenSnapshot } from './build-e2b-template'
  * Run:  bun run build:e2b-desktop-template
  */
 
-export const DESKTOP_VERSION = '6.28899.6'
-export const DESKTOP_DEB_SHA256 = '7e381601d86570149643d52e9b89c26575ab12fa788aa41ffdd4cca5b0638cf8'
+export const DESKTOP_VERSION = '18.35363.2'
+export const DESKTOP_DEB_SHA256 = '524f1235f3d5b49bcd7351569def75c5744155d81db4f1c2d05c42e94f40ea40'
 const DESKTOP_DEB_URL = `https://downloads.claude.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_${DESKTOP_VERSION}_amd64.deb`
-/** The engine pin compiled into Desktop 6.28899.6; Desktop installs only this preseed. */
-export const DESKTOP_ENGINE_VERSION = '2.1.330'
+/** The engine pin compiled into Desktop 18.35363.2; Desktop installs only this preseed. */
+export const DESKTOP_ENGINE_VERSION = '2.1.335'
 export const DESKTOP_ENGINE_SHA256 =
-  'd53a3f9aab93c87bba0813d1101677677b457100824f5c3604fea9915ac5237a'
+  'e72c0f72b1e357de364e312490db555d1b82818cdbe7304842b9ebdb8d92143c'
 const DESKTOP_ENGINE_URL = `https://downloads.claude.ai/claude-code-releases/${DESKTOP_ENGINE_VERSION}/linux-x64/claude.zst`
 const DESKTOP_INSTALL_DIR = '/usr/lib/claude-desktop'
 const DESKTOP_BINARY = `${DESKTOP_INSTALL_DIR}/claude-desktop`
