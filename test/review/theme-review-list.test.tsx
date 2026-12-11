@@ -72,8 +72,6 @@ function row(themes: ReviewTheme[]): ModReviewRow {
       status: 'pending',
       createdAt: new Date('2026-11-20T12:00:00Z'),
       rejectionReason: null,
-      rejectionEmailStatus: null,
-      approvalEmailStatus: null,
     },
     submitter: null,
     rendered: false,

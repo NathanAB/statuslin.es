@@ -7,33 +7,33 @@ import { openTestDb, seedMod, type TestDb } from '../mods/seed-mods'
 let db: TestDb
 let close: () => Promise<void>
 
-async function seedConfig(slug: string, status: string, copyCount = 0) {
+async function seedConfig(slug: string, status: schema.ListingStatus, copyCount = 0) {
   const [cfg] = await db
-    .insert(schema.configs)
-    .values({ slug, status, copyCount, authorId: 'u1' })
+    .insert(schema.listings)
+    .values({ kind: 'status_line', slug, status, copyCount, authorId: 'u1' })
     .returning()
   const [ver] = await db
-    .insert(schema.configVersions)
+    .insert(schema.listingVersions)
     .values({
-      configId: cfg?.id as string,
+      listingId: cfg?.id as string,
+      kind: 'status_line',
       versionNumber: 1,
       title: 'Author Title Words',
       description: 'An author description.',
       source: 'echo hi',
       interpreter: 'bash',
       contentSha256: slug.padEnd(64, '0').slice(0, 64),
-      status: 'approved',
     })
     .returning()
   await db
-    .update(schema.configs)
+    .update(schema.listings)
     .set({ currentVersionId: ver?.id as string })
-    .where(eq(schema.configs.id, cfg?.id as string))
+    .where(eq(schema.listings.id, cfg?.id as string))
 }
 
 async function seedPublishedMod(slug: string, commitChar: string, copyCount: number) {
   const { modId } = await seedMod(db, slug, 'published', commitChar)
-  await db.update(schema.mods).set({ copyCount }).where(eq(schema.mods.id, modId))
+  await db.update(schema.listings).set({ copyCount }).where(eq(schema.listings.id, modId))
 }
 
 beforeAll(async () => {

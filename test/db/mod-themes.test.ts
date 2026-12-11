@@ -2,6 +2,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import * as schema from '@/db/schema'
+import { legacyPreviewKey } from '@/lib/r2'
 import {
   addDesktopTheme,
   addMod,
@@ -30,7 +31,7 @@ const violates = (constraint: string) => ({ cause: { constraint } })
 const DESKTOP = { kind: 'desktop' as const, window: 'dark' as const }
 const TERMINAL = { kind: 'terminal' as const, window: 'dark' as const, source: '{}' }
 
-describe('mod_themes', () => {
+describe('themes', () => {
   it('keeps a Desktop theme with its switch steps and no file', async () => {
     const id = await addDesktopTheme(db, versionId, {
       key: 'night-reef',
@@ -38,7 +39,7 @@ describe('mod_themes', () => {
       switchSteps: ['/custom-theme night-reef'],
     })
 
-    const [stored] = await db.select().from(schema.modThemes).where(eq(schema.modThemes.id, id))
+    const [stored] = await db.select().from(schema.themes).where(eq(schema.themes.id, id))
     expect(stored).toMatchObject({
       kind: 'desktop',
       source: null,
@@ -69,31 +70,28 @@ describe('mod_themes', () => {
     ],
   ])('refuses %s', async (_name, row) => {
     await expect(
-      db.insert(schema.modThemes).values({ modVersionId: versionId, ...row } as never),
-    ).rejects.toMatchObject(violates('mod_themes_kind_shape_check'))
+      db.insert(schema.themes).values({ listingVersionId: versionId, ...row } as never),
+    ).rejects.toMatchObject(violates('themes_kind_shape_check'))
   })
 })
 
-describe('mod_theme_desktop_previews', () => {
-  it('goes with its theme', async () => {
-    const themeId = await addDesktopTheme(db, versionId, { key: 'honu-lagoon' })
+describe('theme inline desktop previews', () => {
+  it('goes with its version when deleted', async () => {
+    const modId = await addMod(db, 'cascade-themes', 'draft')
+    const verId = await addVersion(db, modId, { commitSha: 'b'.repeat(40), versionNumber: 1 })
+    const themeId = await addDesktopTheme(db, verId, { key: 'honu-lagoon' })
 
-    await db.delete(schema.modThemes).where(eq(schema.modThemes.id, themeId))
+    await db.delete(schema.listingVersions).where(eq(schema.listingVersions.id, verId))
 
-    expect(
-      await db
-        .select()
-        .from(schema.modThemeDesktopPreviews)
-        .where(eq(schema.modThemeDesktopPreviews.themeId, themeId)),
-    ).toEqual([])
+    expect(await db.select().from(schema.themes).where(eq(schema.themes.id, themeId))).toEqual([])
   })
 
-  it('refuses a second shot of one theme', async () => {
-    const themeId = await addDesktopTheme(db, versionId, { key: 'koi-pond' })
+  it('refuses a duplicate key for the same version and kind', async () => {
+    await addDesktopTheme(db, versionId, { key: 'koi-pond' })
 
-    await expect(
-      db.insert(schema.modThemeDesktopPreviews).values({ themeId, ...SEEDED_THEME_SHOT }),
-    ).rejects.toMatchObject(violates('mod_theme_desktop_previews_theme_id_unique'))
+    await expect(addDesktopTheme(db, versionId, { key: 'koi-pond' })).rejects.toMatchObject(
+      violates('themes_version_key_uq'),
+    )
   })
 
   it('refuses a card with no size', async () => {
@@ -101,8 +99,16 @@ describe('mod_theme_desktop_previews', () => {
 
     await expect(
       db
-        .insert(schema.modThemeDesktopPreviews)
-        .values({ themeId, ...SEEDED_THEME_SHOT, cardWidth: 0 }),
-    ).rejects.toMatchObject(violates('mod_theme_desktop_previews_size_check'))
+        .update(schema.themes)
+        .set({
+          imageKey: legacyPreviewKey('theme', themeId, 'shot'),
+          width: SEEDED_THEME_SHOT.width,
+          height: SEEDED_THEME_SHOT.height,
+          cardImageKey: legacyPreviewKey('theme', themeId, 'card'),
+          cardWidth: 0,
+          cardHeight: SEEDED_THEME_SHOT.cardHeight,
+        })
+        .where(eq(schema.themes.id, themeId)),
+    ).rejects.toMatchObject(violates('themes_desktop_preview_check'))
   })
 })

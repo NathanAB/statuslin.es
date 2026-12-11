@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import { and, eq, inArray, not, type SQL, sql } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { isPooledUrl } from '@/db/is-pooled'
 import * as schema from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { requireEnv } from '@/lib/env'
 import {
   CURATION_FILE,
@@ -64,33 +64,30 @@ import type { DesktopTheme } from '@/themes/theme'
  * Exit code 0 when every entry imported or was already there, 1 when any was refused.
  */
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
 export interface ImportDeps {
-  db: Db
+  db: AppDb
   github: Pick<GitHubSource, 'repoInfo'>
   fetchPlugin: FetchPlugin
   withSandbox: typeof withModSandbox
   log: (line: string) => void
 }
 
-/**
- * The curated mod an entry re-pins: the one with its plugin name whose current version is from its
- * repository. A mod a user submitted is theirs to update (ADR 0005), so it is never re-pinned here.
- */
 async function modToRepin(
-  db: Db,
+  db: AppDb,
   entry: CurationEntry,
 ): Promise<{ id: string; slug: string } | undefined> {
   const rows = await db
-    .select({ id: schema.mods.id, slug: schema.mods.slug })
-    .from(schema.mods)
-    .innerJoin(schema.modVersions, eq(schema.modVersions.id, schema.mods.currentVersionId))
+    .select({ id: schema.listings.id, slug: schema.listings.slug })
+    .from(schema.listings)
+    .innerJoin(
+      schema.listingVersions,
+      eq(schema.listingVersions.id, schema.listings.currentVersionId),
+    )
     .where(
       and(
-        eq(schema.mods.pluginName, entry.pluginName),
-        eq(schema.modVersions.repoUrl, entry.repoUrl),
+        eq(schema.listings.kind, 'mod'),
+        eq(schema.listings.pluginName, entry.pluginName),
+        eq(schema.listingVersions.repoUrl, entry.repoUrl),
         not(hasSubmission(db)),
       ),
     )
@@ -102,71 +99,63 @@ async function modToRepin(
   return rows[0]
 }
 
-/** The curated versions already built from the entry's commit; a user's submission of it is theirs. */
-function curatedVersionOf(db: Db, entry: CurationEntry): SQL | undefined {
+function curatedVersionOf(db: AppDb, entry: CurationEntry): SQL | undefined {
   return and(
-    eq(schema.modVersions.repoUrl, entry.repoUrl),
-    eq(schema.modVersions.path, entry.path),
-    eq(schema.modVersions.commitSha, entry.commitSha),
+    eq(schema.listingVersions.kind, 'mod'),
+    eq(schema.listingVersions.repoUrl, entry.repoUrl),
+    eq(schema.listingVersions.path, entry.path),
+    eq(schema.listingVersions.commitSha, entry.commitSha),
     inArray(
-      schema.modVersions.modId,
+      schema.listingVersions.listingId,
       db
-        .select({ id: schema.mods.id })
-        .from(schema.mods)
-        .where(not(hasSubmission(db))),
+        .select({ id: schema.listings.id })
+        .from(schema.listings)
+        .where(and(eq(schema.listings.kind, 'mod'), not(hasSubmission(db)))),
     ),
   )
 }
 
-/**
- * Stores an entry's input steps on the curated version already built from its commit, when they
- * changed. They only drive the preview recording, so the version stays the same one.
- */
-async function updateInputSteps(db: Db, entry: CurationEntry): Promise<boolean> {
+async function updateInputSteps(db: AppDb, entry: CurationEntry): Promise<boolean> {
   const updated = await db
-    .update(schema.modVersions)
+    .update(schema.listingVersions)
     .set({ inputSteps: entry.inputSteps })
     .where(
       and(
         curatedVersionOf(db, entry),
-        sql`${schema.modVersions.inputSteps} is distinct from ${JSON.stringify(entry.inputSteps)}::jsonb`,
+        sql`${schema.listingVersions.inputSteps} is distinct from ${JSON.stringify(entry.inputSteps)}::jsonb`,
       ),
     )
-    .returning({ id: schema.modVersions.id })
+    .returning({ id: schema.listingVersions.id })
   return updated.length > 0
 }
 
-/** Stores the terminal an entry records its terminal preview in, when it changed. */
-async function updateTerminal(db: Db, entry: CurationEntry): Promise<boolean> {
-  // SQL NULL for a missing setup: JSON.stringify(null) would compare as the jsonb 'null', which is
-  // distinct from the stored NULL, and every rerun would report an update.
+async function updateTerminal(db: AppDb, entry: CurationEntry): Promise<boolean> {
   const stored = entry.terminal ? JSON.stringify(entry.terminal) : null
   const updated = await db
-    .update(schema.modVersions)
+    .update(schema.listingVersions)
     .set({ terminal: entry.terminal ?? null })
     .where(
       and(
         curatedVersionOf(db, entry),
-        sql`${schema.modVersions.terminal} is distinct from ${stored}::jsonb`,
+        sql`${schema.listingVersions.terminal} is distinct from ${stored}::jsonb`,
       ),
     )
-    .returning({ id: schema.modVersions.id })
+    .returning({ id: schema.listingVersions.id })
   return updated.length > 0
 }
 
-/** Stores the surface an entry picks for its gallery card, when it changed. The card reads it as is. */
-async function updateCardSurface(db: Db, entry: CurationEntry): Promise<boolean> {
+async function updateCardSurface(db: AppDb, entry: CurationEntry): Promise<boolean> {
   const cardSurface = entry.cardSurface ?? null
   const updated = await db
-    .update(schema.modVersions)
+    .update(schema.listingVersions)
     .set({ cardSurface })
     .where(
       and(
         curatedVersionOf(db, entry),
-        sql`${schema.modVersions.cardSurface} is distinct from ${cardSurface}`,
+        sql`${schema.listingVersions.cardSurface} is distinct from ${cardSurface}`,
       ),
     )
-    .returning({ id: schema.modVersions.id })
+    .returning({ id: schema.listingVersions.id })
   return updated.length > 0
 }
 
@@ -187,43 +176,40 @@ const byKey = (a: DesktopTheme, b: DesktopTheme) => (a.key < b.key ? -1 : a.key 
 export const desktopThemesUnchanged = (stored: DesktopTheme[], declared: DesktopTheme[]) =>
   isDeepStrictEqual([...stored].sort(byKey), [...declared].sort(byKey))
 
-async function updateDesktopThemes(db: Db, entry: CurationEntry): Promise<boolean> {
+async function updateDesktopThemes(db: AppDb, entry: CurationEntry): Promise<boolean> {
   const declared = [...(entry.desktopThemes ?? [])].sort(byKey)
   const versions = await db
     .select({
-      id: schema.modVersions.id,
-      footprint: schema.modVersions.footprint,
-      live: sql<boolean>`exists (select 1 from ${schema.mods} live where live.current_version_id = ${schema.modVersions}.id and live.status <> 'draft')`,
+      id: schema.listingVersions.id,
+      footprint: schema.listingVersions.footprint,
+      live: sql<boolean>`exists (select 1 from ${schema.listings} live where live.current_version_id = ${schema.listingVersions}.id and live.status <> 'draft')`,
     })
-    .from(schema.modVersions)
+    .from(schema.listingVersions)
     .where(curatedVersionOf(db, entry))
   let changed = false
   for (const version of versions) {
     const rows = await db
       .select({
-        key: schema.modThemes.key,
-        name: schema.modThemes.name,
-        window: schema.modThemes.window,
-        switchSteps: schema.modThemes.switchSteps,
+        key: schema.themes.key,
+        name: schema.themes.name,
+        window: schema.themes.window,
+        switchSteps: schema.themes.switchSteps,
       })
-      .from(schema.modThemes)
-      .where(
-        and(eq(schema.modThemes.modVersionId, version.id), eq(schema.modThemes.kind, 'desktop')),
-      )
+      .from(schema.themes)
+      .where(and(eq(schema.themes.listingVersionId, version.id), eq(schema.themes.kind, 'desktop')))
     const stored = rows.map((row) => ({ ...row, switchSteps: row.switchSteps ?? [] }))
     if (desktopThemesUnchanged(stored, declared)) continue
-    // Its themes are live on /themes, and /admin reviews only a version that isn't live yet.
     if (version.live) {
       throw new Error(
         "Desktop themes of a live version can't change in place; re-pin to a new version or unpublish first",
       )
     }
-    checkDeclaredThemes(version.footprint, declared)
+    checkDeclaredThemes(version.footprint ?? { events: [], calls: [] }, declared)
     await db.transaction(async (tx) => {
       await tx
-        .delete(schema.modThemes)
+        .delete(schema.themes)
         .where(
-          and(eq(schema.modThemes.modVersionId, version.id), eq(schema.modThemes.kind, 'desktop')),
+          and(eq(schema.themes.listingVersionId, version.id), eq(schema.themes.kind, 'desktop')),
         )
       await insertDesktopThemes(tx, version.id, declared)
     })
@@ -232,7 +218,7 @@ async function updateDesktopThemes(db: Db, entry: CurationEntry): Promise<boolea
   return changed
 }
 
-async function updateImported(db: Db, entry: CurationEntry, imported: string): Promise<string> {
+async function updateImported(db: AppDb, entry: CurationEntry, imported: string): Promise<string> {
   const newThemes = await updateDesktopThemes(db, entry)
   const newSteps = await updateInputSteps(db, entry)
   const newTerminal = await updateTerminal(db, entry)
@@ -352,7 +338,7 @@ async function main(): Promise<number> {
   const file = process.argv[2] ?? CURATION_FILE
   const url = requireEnv('DATABASE_URL')
   const client = postgres(url, isPooledUrl(url) ? { prepare: false } : {})
-  const db = drizzle({ client, schema }) as unknown as Db
+  const db = drizzle({ client, schema }) as unknown as AppDb
   try {
     return await importMods(JSON.parse(readFileSync(file, 'utf8')), {
       db,

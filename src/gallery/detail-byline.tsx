@@ -18,18 +18,6 @@ export function hasBylineFacts({ author, source, license }: Byline): boolean {
   return Boolean(author || source || license)
 }
 
-/** A later fact, led by its separator dot so a wrapped line never ends on a stray dot. */
-function LaterFact({ children }: { children: React.ReactNode }) {
-  return (
-    <Row gap={3}>
-      <Text muted size="sm">
-        ·
-      </Text>
-      {children}
-    </Row>
-  )
-}
-
 /** "by" and the author's avatar and GitHub link. */
 function ByAuthor({ author }: { author: ConfigAuthor }) {
   return (
@@ -56,7 +44,7 @@ export function AuthorByline({ kind, author }: { kind: string; author: ConfigAut
   )
 }
 
-/** "by @author · source · licence", dot-separated. Each fact wraps as a unit with its dot. */
+/** "by @author  source  licence", spaced cleanly without orphan middots when wrapped on narrow screens. */
 export function DetailByline({ author, source, license }: Byline) {
   const facts: Array<{ key: string; fact: React.ReactNode }> = []
   if (author) facts.push({ key: 'author', fact: <ByAuthor author={author} /> })
@@ -85,14 +73,10 @@ export function DetailByline({ author, source, license }: Byline) {
   }
   if (facts.length === 0) return null
   return (
-    <Row gap={3} wrap>
-      {facts.map(({ key, fact }, index) =>
-        index === 0 ? (
-          <Fragment key={key}>{fact}</Fragment>
-        ) : (
-          <LaterFact key={key}>{fact}</LaterFact>
-        ),
-      )}
+    <Row gap={4} wrap>
+      {facts.map(({ key, fact }) => (
+        <Fragment key={key}>{fact}</Fragment>
+      ))}
     </Row>
   )
 }

@@ -31,7 +31,7 @@ afterAll(async () => {
 })
 
 beforeEach(async () => {
-  await db.delete(schema.configs)
+  await db.delete(schema.listings)
 })
 
 const live = {
@@ -72,11 +72,11 @@ describe('getMySubmissionRows with updates', () => {
       rejectionReason: null,
     })
 
-    for (const renderStatus of ['running', 'failed', 'done', 'held']) {
+    for (const renderStatus of ['running', 'failed', 'done', 'held'] as const) {
       await db
         .update(schema.renderJobs)
         .set({ status: renderStatus })
-        .where(eq(schema.renderJobs.configVersionId, v2.versionId))
+        .where(eq(schema.renderJobs.versionId, v2.versionId))
       expect((await rowFor(v1.configId))?.update?.renderStatus).toBe(renderStatus)
     }
   })
@@ -88,7 +88,7 @@ describe('getMySubmissionRows with updates', () => {
       { ...live, title: 'Updated line', source: 'echo updated' },
       { updateSlug: v1.slug },
     )
-    await db.delete(schema.renderJobs).where(eq(schema.renderJobs.configVersionId, v1.versionId))
+    await db.delete(schema.renderJobs).where(eq(schema.renderJobs.versionId, v1.versionId))
 
     const row = await rowFor(v1.configId)
     expect(row?.version).toMatchObject({ id: v1.versionId, title: live.title, status: 'approved' })

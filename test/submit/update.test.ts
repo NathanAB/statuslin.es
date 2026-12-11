@@ -79,7 +79,7 @@ afterAll(async () => {
 })
 
 beforeEach(async () => {
-  await db.delete(schema.configs)
+  await db.delete(schema.listings)
 })
 
 const live: SubmitInput = {
@@ -108,17 +108,12 @@ async function publish(input: SubmitInput = live) {
 
 const versionsOf = (configId: string) =>
   selectVersionsWithReview(db)
-    .where(eq(schema.configVersions.configId, configId))
-    .orderBy(asc(schema.configVersions.versionNumber))
+    .where(eq(schema.listingVersions.listingId, configId))
+    .orderBy(asc(schema.listingVersions.versionNumber))
 const configRow = async (configId: string) =>
-  (await db.select().from(schema.configs).where(eq(schema.configs.id, configId)))[0]
+  (await db.select().from(schema.listings).where(eq(schema.listings.id, configId)))[0]
 const jobOf = async (versionId: string) =>
-  (
-    await db
-      .select()
-      .from(schema.renderJobs)
-      .where(eq(schema.renderJobs.configVersionId, versionId))
-  )[0]
+  (await db.select().from(schema.renderJobs).where(eq(schema.renderJobs.versionId, versionId)))[0]
 
 describe('getUpdateDraft', () => {
   it('fills the draft from the live version, not a pending update', async () => {
@@ -148,9 +143,9 @@ describe('getUpdateDraft', () => {
     const draft = await submitConfig(db, live)
     await expect(getUpdateDraft(db, draft.slug, 'owner')).rejects.toMatchObject({ status: 409 })
     await db
-      .update(schema.configs)
+      .update(schema.listings)
       .set({ status: 'removed' })
-      .where(eq(schema.configs.id, removed.configId))
+      .where(eq(schema.listings.id, removed.configId))
     await expect(getUpdateDraft(db, removed.slug, 'owner')).rejects.toMatchObject({ status: 409 })
     await expect(submitConfig(db, update, { updateSlug: removed.slug })).rejects.toMatchObject({
       status: 409,
@@ -218,7 +213,7 @@ describe('submitting an update', () => {
     await submitConfig(db, { ...update, source: tokenSource }, { updateSlug: plain.slug })
     expect((await versionsOf(plain.configId))[1]?.readsClaudeToken).toBe(true)
 
-    await db.delete(schema.configs)
+    await db.delete(schema.listings)
     const reads = await publish({ ...live, interpreter: 'python', source: tokenSource })
     expect((await versionsOf(reads.configId))[0]?.readsClaudeToken).toBe(true)
     await submitConfig(db, update, { updateSlug: reads.slug })
@@ -274,11 +269,11 @@ describe('gates apply to updates', () => {
     ).rejects.toMatchObject({ status: 429 })
   })
 
-  async function fillJobs(count: number, status: string) {
+  async function fillJobs(count: number, status: schema.RenderJobStatus) {
     const filler = await submitConfig(db, { ...live, authorId: 'filler', source: 'echo filler' })
     await db
       .insert(schema.renderJobs)
-      .values(Array.from({ length: count }, () => ({ configVersionId: filler.versionId, status })))
+      .values(Array.from({ length: count }, () => ({ versionId: filler.versionId, status })))
   }
 
   it('applies the global render queue cap', async () => {
@@ -314,8 +309,8 @@ describe('a newer update replaces a pending one', () => {
     expect(second).toMatchObject({
       id: older.versionId,
       status: 'superseded',
-      rejectionEmailStatus: null,
-      approvalEmailStatus: null,
+      emailSentAt: null,
+      emailError: null,
     })
     expect(third).toMatchObject({ id: newer.versionId, versionNumber: 3, status: 'pending' })
     expect(await jobOf(older.versionId)).toBeUndefined()

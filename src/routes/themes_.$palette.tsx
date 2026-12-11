@@ -14,7 +14,6 @@ import { type Palette, palettePageCopy } from '@/themes/palettes'
 import type { PublishedTheme } from '@/themes/queries'
 import { ThemeCard } from '@/themes/theme-card'
 import { themePlugins } from '@/themes/theme-plugins'
-import { UnreviewedThemes } from '@/themes/unreviewed-themes'
 import { InlineCommand } from '@/ui/inline-command'
 import { Stack, WideTileGrid } from '@/ui/layout'
 import { PageShell } from '@/ui/shell'
@@ -33,26 +32,19 @@ export const Route = createFileRoute('/themes_/$palette')({
   },
   head: ({ loaderData }) => {
     if (!loaderData) return { meta: [{ title: NOT_FOUND_TITLE }] }
-    const { palette, themes, unreviewed, origin } = loaderData
-    const copy = palettePageCopy(palette, themes, unreviewed)
+    const { palette, themes, origin } = loaderData
+    const copy = palettePageCopy(palette, themes)
     const path = palettePath(palette.slug)
-    // The list's own BreadcrumbList stops at the page; this page's runs through Themes. A page of
-    // unreviewed themes alone lists no plugin (ADR 0014).
-    const collection =
-      themes.length === 0
-        ? []
-        : configListPageJsonLd(
-            origin,
-            { path, name: copy.title },
-            themePlugins(themes),
-            modPath,
-          ).slice(0, 1)
+    const collection = configListPageJsonLd(
+      origin,
+      { path, name: copy.title },
+      themePlugins(themes),
+      modPath,
+    ).slice(0, 1)
     return {
       meta: [
         { title: brandedPageTitle(copy.title) },
         { name: 'description', content: copy.description },
-        // A page of unreviewed themes alone describes code nobody here read (ADR 0014).
-        ...(themes.length === 0 ? [{ name: 'robots', content: 'noindex, follow' } as const] : []),
         ...paletteSocialMeta({
           path,
           title: copy.title,
@@ -81,35 +73,24 @@ export const Route = createFileRoute('/themes_/$palette')({
 })
 
 function PalettePage() {
-  const { palette, themes, unreviewed, palettes, user, origin } = Route.useLoaderData()
-  const copy = palettePageCopy(palette, themes, unreviewed)
+  const { palette, themes, palettes, user, origin } = Route.useLoaderData()
+  const copy = palettePageCopy(palette, themes)
   return (
     <PageShell user={user}>
       <Stack gap={6}>
         <Stack gap={3}>
           <Heading level={1}>{copy.heading}</Heading>
-          {themes.length > 0 ? (
-            <ReviewedIntro palette={palette} themes={themes} />
-          ) : (
-            <Text muted>
-              {palette.name} themes, each previewed in a real session. Nobody at statuslin.es has
-              read these plugins' code yet, so none can be installed from here.{' '}
-              <TextLink to={THEMES_PATH}>See every theme</TextLink>.
-            </Text>
-          )}
+          <ReviewedIntro palette={palette} themes={themes} />
           <PaletteLinks palettes={palettes} current={palette.slug} />
         </Stack>
-        {themes.length > 0 ? (
-          <Stack gap={4}>
-            <VisuallyHidden as="h2">{palette.name} themes</VisuallyHidden>
-            <WideTileGrid>
-              {themes.map((theme) => (
-                <ThemeCard key={theme.id} theme={theme} install={{ origin, surface: 'themes' }} />
-              ))}
-            </WideTileGrid>
-          </Stack>
-        ) : null}
-        <UnreviewedThemes themes={unreviewed} />
+        <Stack gap={4}>
+          <VisuallyHidden as="h2">{palette.name} themes</VisuallyHidden>
+          <WideTileGrid>
+            {themes.map((theme) => (
+              <ThemeCard key={theme.id} theme={theme} install={{ origin, surface: 'themes' }} />
+            ))}
+          </WideTileGrid>
+        </Stack>
       </Stack>
     </PageShell>
   )

@@ -1,19 +1,18 @@
 import type { ComponentProps } from 'react'
-import type { ResourcesShowcase } from '@/compare/pages'
 import { RankedCardList } from '@/gallery/ranked-card-list'
+import type { RankedCard } from '@/gallery/why-line'
 import { CONTACT_EMAIL } from '@/lib/site'
 import { MarketplaceLine } from '@/mods/marketplace-line'
 import { CustomizationMap } from '@/resources/customization-map'
 import { RESOURCE_SECTIONS, type ResourceSection, resourceAnchor } from '@/resources/data'
+import { SubmitCta } from '@/resources/submit-cta'
 import { DirectorySection } from '@/ui/directory-section'
 import { HomeSection } from '@/ui/home-section'
 import { ColumnGrid, Row, Stack, TileGrid } from '@/ui/layout'
 import { LinkCard } from '@/ui/link-card'
 import { PageHeader } from '@/ui/page-header'
 import { StretchedLink } from '@/ui/stretched-link'
-import { SubmitCta } from '@/ui/submit-cta'
 import { Heading, Text, TextLink } from '@/ui/text'
-import { VisuallyHidden } from '@/ui/visually-hidden'
 
 const RESOURCES_HEADING = 'Claude Code customization tools & resources'
 // Most of the page's searches are a status line tool's name, so its first sentence names the two
@@ -45,13 +44,11 @@ export function ResourcesContent({
   origin,
 }: {
   signedIn: boolean
-  showcase: ResourcesShowcase
+  showcase: RankedCard[]
   origin: string
 }) {
   const cards = (key: string) =>
-    cardsOf(sectionOf(key), showcase.alternatives).map(({ key: k, ...card }) => (
-      <LinkCard key={k} {...card} />
-    ))
+    cardsOf(sectionOf(key)).map(({ key: k, ...card }) => <LinkCard key={k} {...card} />)
   return (
     <>
       <HomeSection first>
@@ -62,11 +59,7 @@ export function ResourcesContent({
         title={sectionOf('tools').title}
         intro={
           <Text muted>
-            Compare{' '}
-            <TextLink to="/compare/$pair" params={{ pair: 'ccstatusline-vs-claude-powerline' }}>
-              ccstatusline vs claude-powerline
-            </TextLink>
-            , see <TextLink to="/status-lines/best">the best status lines</TextLink>, browse{' '}
+            See <TextLink to="/status-lines/best">the best status lines</TextLink>, browse{' '}
             <TextLink to="/status-lines/$facet" params={{ facet: 'token-usage' }}>
               ones that show token usage
             </TextLink>
@@ -77,17 +70,17 @@ export function ResourcesContent({
         <TileGrid>{cards('tools')}</TileGrid>
       </DirectorySection>
 
-      {showcase.cards.length > 0 ? (
+      {showcase.length > 0 ? (
         <DirectorySection
           title="Status lines that do the same job"
           intro={
             <Text muted>
-              Status lines from the gallery that cover at least three of the same features as these
-              tools, each shown with its real output. Install one in a single paste.
+              Top status lines from the gallery, each shown with its real output. Install one in a
+              single paste.
             </Text>
           }
         >
-          <RankedCardList items={showcase.cards} surface="resources" />
+          <RankedCardList items={showcase} surface="resources" />
         </DirectorySection>
       ) : null}
 
@@ -166,27 +159,14 @@ export function ResourcesContent({
  */
 function cardsOf(
   section: ResourceSection,
-  alternatives: Record<string, string>,
 ): Array<ComponentProps<typeof LinkCard> & { key: string }> {
-  return section.resources.map((r) => {
-    const tool = alternatives[r.url]
-    return {
-      key: r.url,
-      id: resourceAnchor(r.name),
-      title: <StretchedLink href={r.url}>{r.name}</StretchedLink>,
-      meta: tool ? (
-        <>
-          {domainLabel(r.url)} ·{' '}
-          <TextLink to="/alternatives/$tool" params={{ tool }}>
-            Alternatives <VisuallyHidden>to {r.name}</VisuallyHidden>
-          </TextLink>
-        </>
-      ) : (
-        domainLabel(r.url)
-      ),
-      description: r.description,
-    }
-  })
+  return section.resources.map((r) => ({
+    key: r.url,
+    id: resourceAnchor(r.name),
+    title: <StretchedLink href={r.url}>{r.name}</StretchedLink>,
+    meta: domainLabel(r.url),
+    description: r.description,
+  }))
 }
 
 /** Short destination label for a resource's note. */

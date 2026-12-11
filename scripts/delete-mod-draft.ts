@@ -1,9 +1,9 @@
 import { and, eq } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { isPooledUrl } from '@/db/is-pooled'
 import * as schema from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { requireEnv } from '@/lib/env'
 import { confirmationGuards, guardLine, refuses } from '@/mods/publish'
 import { terminalLine } from '@/mods/terminal-line'
@@ -25,11 +25,8 @@ import { terminalLine } from '@/mods/terminal-line'
  * Exit code 0 on a clean dry run or a delete, 1 on a refusal or error.
  */
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
 export interface DeleteDraftDeps {
-  db: Db
+  db: AppDb
   log: (line: string) => void
 }
 
@@ -45,9 +42,13 @@ export async function runDeleteDraft(argv: string[], { db, log: print }: DeleteD
     return 1
   }
   const [mod] = await db
-    .select({ id: schema.mods.id, status: schema.mods.status, title: schema.mods.title })
-    .from(schema.mods)
-    .where(eq(schema.mods.slug, slug))
+    .select({
+      id: schema.listings.id,
+      status: schema.listings.status,
+      title: schema.listings.title,
+    })
+    .from(schema.listings)
+    .where(and(eq(schema.listings.kind, 'mod'), eq(schema.listings.slug, slug)))
   if (!mod) {
     log(`no mod found with slug "${slug}"`)
     return 1
@@ -57,11 +58,14 @@ export async function runDeleteDraft(argv: string[], { db, log: print }: DeleteD
     return 1
   }
   const versions = await db
-    .select({ versionNumber: schema.modVersions.versionNumber, status: schema.submissions.status })
-    .from(schema.modVersions)
-    .leftJoin(schema.submissions, eq(schema.submissions.modVersionId, schema.modVersions.id))
-    .where(eq(schema.modVersions.modId, mod.id))
-    .orderBy(schema.modVersions.versionNumber)
+    .select({
+      versionNumber: schema.listingVersions.versionNumber,
+      status: schema.submissions.status,
+    })
+    .from(schema.listingVersions)
+    .leftJoin(schema.submissions, eq(schema.submissions.id, schema.listingVersions.id))
+    .where(eq(schema.listingVersions.listingId, mod.id))
+    .orderBy(schema.listingVersions.versionNumber)
   log(`draft "${slug}": ${mod.title}`)
   for (const v of versions) log(`  v${v.versionNumber}: ${v.status ?? 'curated, no submission'}`)
   const confirm = confirmationGuards(slug, argv)
@@ -74,9 +78,9 @@ export async function runDeleteDraft(argv: string[], { db, log: print }: DeleteD
     return 1
   }
   const deleted = await db
-    .delete(schema.mods)
-    .where(and(eq(schema.mods.id, mod.id), eq(schema.mods.status, 'draft')))
-    .returning({ id: schema.mods.id })
+    .delete(schema.listings)
+    .where(and(eq(schema.listings.id, mod.id), eq(schema.listings.status, 'draft')))
+    .returning({ id: schema.listings.id })
   if (deleted.length === 0) {
     log(`"${slug}" changed while this ran; nothing deleted`)
     return 1
@@ -88,7 +92,7 @@ export async function runDeleteDraft(argv: string[], { db, log: print }: DeleteD
 async function main(): Promise<number> {
   const url = requireEnv('DATABASE_URL')
   const client = postgres(url, isPooledUrl(url) ? { prepare: false } : {})
-  const db = drizzle({ client, schema }) as unknown as Db
+  const db = drizzle({ client, schema }) as unknown as AppDb
   try {
     return await runDeleteDraft(process.argv.slice(2), { db, log: (line) => console.log(line) })
   } finally {

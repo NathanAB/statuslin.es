@@ -1,17 +1,14 @@
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import * as schema from '@/db/schema'
 import { PAGE_SIZE } from '@/gallery/queries'
-import { getMarketplaceRows } from '@/mods/queries'
 import { addPublishedConfig } from '../gallery/seed-configs'
 import {
   addDesktopTheme,
   addMod,
-  addShownDraft,
   addTheme,
   addVersion,
   openTestDb,
-  REPO_URL,
   SEEDED_THEME_PREVIEW,
   seedMod,
   setCurrentVersion,
@@ -52,82 +49,53 @@ beforeAll(async () => {
   testState.db = db
   const meter = await seedMod(db, 'context-meter', 'published', 'a')
   await db
-    .update(schema.mods)
+    .update(schema.listings)
     .set({
       title: 'Context Meter',
       description: 'Shows how full\n the context is',
       copyCount: 3,
       allTags: ['cost'],
     })
-    .where(eq(schema.mods.id, meter.modId))
+    .where(eq(schema.listings.id, meter.modId))
   await db
-    .update(schema.modVersions)
+    .update(schema.listingVersions)
     .set({ createdAt: new Date('2026-09-30T12:00:00Z') })
-    .where(eq(schema.modVersions.id, meter.versionId))
+    .where(eq(schema.listingVersions.id, meter.versionId))
   // A full first page of status lines, so the one mod alone spills onto page 2. Two of them are
   // tagged cost: with the cost mod that makes three, enough to index the facet.
   for (let i = 0; i < PAGE_SIZE; i++) {
     await addPublishedConfig(db, `line-${i}`, { allTags: i < 2 ? ['cost'] : [] })
   }
-  await db.update(schema.configs).set({ createdAt: new Date('2026-09-01T00:00:00Z') })
+  await db
+    .update(schema.listings)
+    .set({ createdAt: new Date('2026-09-01T00:00:00Z') })
+    .where(eq(schema.listings.kind, 'status_line'))
   await setConfigCopy('line-0', LINE_COPY)
   await setConfigCopy('line-1', { summary: 'Copy in an older format.', bullets: ['Old.'] })
   await db
-    .update(schema.modVersions)
+    .update(schema.listingVersions)
     .set({ generatedContent: METER_COPY })
-    .where(eq(schema.modVersions.id, meter.versionId))
+    .where(eq(schema.listingVersions.id, meter.versionId))
   const removedLine = await addPublishedConfig(db, 'removed-line')
   await db
-    .update(schema.configs)
+    .update(schema.listings)
     .set({ status: 'removed' })
-    .where(eq(schema.configs.id, removedLine))
+    .where(eq(schema.listings.id, removedLine))
   // A theme plugin, newer than every mod and status line: themes count toward /themes, never
   // toward the gallery or /mods (ADR 0012).
   const glow = await seedMod(db, 'glow-themes', 'published', 'e')
   await db
-    .update(schema.mods)
+    .update(schema.listings)
     .set({ title: 'Glow Themes', description: 'Warm colors for the terminal', copyCount: 2 })
-    .where(eq(schema.mods.id, glow.modId))
+    .where(eq(schema.listings.id, glow.modId))
   await db
-    .update(schema.modVersions)
+    .update(schema.listingVersions)
     .set({ createdAt: new Date('2026-10-05T12:00:00Z') })
-    .where(eq(schema.modVersions.id, glow.versionId))
+    .where(eq(schema.listingVersions.id, glow.versionId))
   await addTheme(db, glow.versionId, { key: 'glow', name: 'Glow' })
   await addTheme(db, glow.versionId, { key: 'nord-glow', name: 'Nord Glow' })
   await seedMod(db, 'draft-mod', 'draft', 'b')
   await seedMod(db, 'removed-mod', 'removed', 'c')
-  const unreviewed = {
-    description: 'A token meter.',
-    path: '',
-    commitSha: sha('d'),
-    committedAt: new Date('2026-11-01T00:00:00Z'),
-    stars: 3,
-    footprint: { events: [], calls: [] },
-    validatedWith: '2.1.296',
-    checkedAt: new Date('2026-11-12T08:00:00Z'),
-  }
-  await db.insert(schema.unreviewedMods).values([
-    {
-      ...unreviewed,
-      owner: 'OctoCat',
-      pluginName: 'token-meter',
-      repoUrl: 'https://github.com/OctoCat/token-meter',
-    },
-    // The folder context-meter's live version pins: its address redirects to the listing.
-    { ...unreviewed, owner: 'octocat', pluginName: 'meter', repoUrl: REPO_URL },
-  ])
-  // A curated Desktop theme pack shown as an unreviewed mod (ADR 0014), with a Catppuccin look.
-  const looks = await addShownDraft(db, {
-    slug: 'looks-pack',
-    pluginName: 'looks',
-    repoUrl: 'https://github.com/Ada/looks',
-    description: 'Forty looks for Claude Desktop.',
-  })
-  await db
-    .update(schema.modVersions)
-    .set({ createdAt: new Date('2026-11-20T10:00:00Z') })
-    .where(eq(schema.modVersions.id, looks.versionId))
-  await addDesktopTheme(db, looks.versionId, { key: 'latte', name: 'Catppuccin Latte' })
   discovery = await import('@/mods/discovery')
 })
 afterAll(async () => {
@@ -137,13 +105,13 @@ afterAll(async () => {
 
 async function setConfigCopy(slug: string, generatedContent: unknown) {
   const [config] = await db
-    .select({ versionId: schema.configs.currentVersionId })
-    .from(schema.configs)
-    .where(eq(schema.configs.slug, slug))
+    .select({ versionId: schema.listings.currentVersionId })
+    .from(schema.listings)
+    .where(and(eq(schema.listings.kind, 'status_line'), eq(schema.listings.slug, slug)))
   await db
-    .update(schema.configVersions)
+    .update(schema.listingVersions)
     .set({ generatedContent })
-    .where(eq(schema.configVersions.id, config?.versionId as string))
+    .where(eq(schema.listingVersions.id, config?.versionId as string))
 }
 
 describe('sitemap with mods', () => {
@@ -201,21 +169,6 @@ describe('sitemap with mods', () => {
 
     expect(xml).not.toContain('/mods/draft-mod')
     expect(xml).not.toContain('/mods/removed-mod')
-  })
-
-  // Unreviewed pages are noindex since the pilot ended early (ADR 0011).
-  it('leaves every unreviewed mod page out', async () => {
-    const xml = await (await discovery.sitemapWithModsForRoute()).text()
-
-    expect(xml).not.toContain('/mods/unreviewed/')
-  })
-
-  // A palette page of unreviewed themes alone is noindex (ADR 0014).
-  it("leaves out a shown curated draft's slug, and the palette page its themes alone give", async () => {
-    const xml = await (await discovery.sitemapWithModsForRoute()).text()
-
-    expect(xml).not.toContain('looks-pack')
-    expect(xml).not.toContain(`${BASE}/themes/catppuccin`)
   })
 
   it('keeps the sitemap content type and cache header', async () => {
@@ -281,18 +234,6 @@ describe('llms.txt with mods', () => {
     expect(txt).not.toMatch(/every submission is a shell script/i)
     expect(txt).toContain('Status lines are scripts')
     expect(txt).toContain('mods are Claude Code plugins')
-  })
-
-  it('leaves out a shown curated draft and its themes, which installs nothing', async () => {
-    for (const route of [
-      discovery.llmsTxtWithModsForRoute,
-      discovery.llmsFullTxtWithModsForRoute,
-    ]) {
-      const txt = await (await route()).text()
-
-      expect(txt).not.toContain('looks')
-      expect(txt).not.toContain('Catppuccin')
-    }
   })
 
   it('keeps the llms.txt content type', async () => {
@@ -403,13 +344,16 @@ describe('with a mod that sets a Desktop theme', () => {
     })
     await setCurrentVersion(db, nightId, night)
     await db
-      .update(schema.mods)
+      .update(schema.listings)
       .set({ title: 'Night Desktop', description: 'A dark Desktop theme', copyCount: 1 })
-      .where(eq(schema.mods.id, nightId))
+      .where(eq(schema.listings.id, nightId))
     await addDesktopTheme(db, night, { key: 'night', name: 'Night' })
   })
   afterAll(async () => {
-    await db.update(schema.mods).set({ status: 'removed' }).where(eq(schema.mods.id, nightId))
+    await db
+      .update(schema.listings)
+      .set({ status: 'removed' })
+      .where(eq(schema.listings.id, nightId))
   })
 
   it('lists it in llms.txt under Themes, after the theme plugin, and not under Mods', async () => {
@@ -441,19 +385,18 @@ describe('with a mod that sets a Desktop theme', () => {
 describe('with a published theme that has no preview', () => {
   beforeAll(async () => {
     await db
-      .delete(schema.modThemePreviews)
-      .where(
-        inArray(
-          schema.modThemePreviews.themeId,
-          db.select({ id: schema.modThemes.id }).from(schema.modThemes),
-        ),
-      )
+      .update(schema.themes)
+      .set({ terminalSegments: null, claudeCodeVersion: null })
+      .where(eq(schema.themes.kind, 'terminal'))
   })
   afterAll(async () => {
-    const themes = await db.select({ id: schema.modThemes.id }).from(schema.modThemes)
     await db
-      .insert(schema.modThemePreviews)
-      .values(themes.map((theme) => ({ themeId: theme.id, ...SEEDED_THEME_PREVIEW })))
+      .update(schema.themes)
+      .set({
+        terminalSegments: SEEDED_THEME_PREVIEW.segments,
+        claudeCodeVersion: SEEDED_THEME_PREVIEW.claudeCodeVersion,
+      })
+      .where(eq(schema.themes.kind, 'terminal'))
   })
 
   // /themes shows no card for it and is noindex, so the sitemap leaves /themes out.
@@ -467,15 +410,15 @@ describe('with a published theme that has no preview', () => {
 describe('with no theme published', () => {
   beforeAll(async () => {
     await db
-      .update(schema.mods)
+      .update(schema.listings)
       .set({ status: 'removed' })
-      .where(eq(schema.mods.slug, 'glow-themes'))
+      .where(and(eq(schema.listings.kind, 'mod'), eq(schema.listings.slug, 'glow-themes')))
   })
   afterAll(async () => {
     await db
-      .update(schema.mods)
+      .update(schema.listings)
       .set({ status: 'published' })
-      .where(eq(schema.mods.slug, 'glow-themes'))
+      .where(and(eq(schema.listings.kind, 'mod'), eq(schema.listings.slug, 'glow-themes')))
   })
 
   // /themes is noindex while it has no cards, so the sitemap leaves it out.
@@ -489,14 +432,5 @@ describe('with no theme published', () => {
     const txt = await (await discovery.llmsTxtWithModsForRoute()).text()
 
     expect(txt).not.toContain('## Themes')
-  })
-})
-
-describe('marketplace with a shown curated draft', () => {
-  it('leaves the draft out of /marketplace.json', async () => {
-    const slugs = (await getMarketplaceRows(db)).map((row) => row.slug)
-
-    expect(slugs).toContain('context-meter')
-    expect(slugs).not.toContain('looks-pack')
   })
 })

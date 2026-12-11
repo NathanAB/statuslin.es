@@ -8,7 +8,6 @@ import type { AnsiSegment } from '@/render/types'
 import {
   addDesktopTheme,
   addMod,
-  addShownDraft,
   addTheme,
   addVersion,
   openTestDb,
@@ -27,7 +26,7 @@ afterAll(async () => {
   await close()
 })
 beforeEach(async () => {
-  await db.delete(schema.mods)
+  await db.delete(schema.listings)
 })
 
 /** A recorded screen that names its theme, so a card shows which theme it drew. */
@@ -44,16 +43,16 @@ async function plugin(
   const modId = await addMod(db, slug, 'published')
   const versionId = await addVersion(db, modId, { commitSha: sha('a'), versionNumber: 1 })
   await setCurrentVersion(db, modId, versionId)
-  await db.update(schema.mods).set({ copyCount }).where(eq(schema.mods.id, modId))
+  await db.update(schema.listings).set({ copyCount }).where(eq(schema.listings.id, modId))
   for (const theme of themes) {
     const themeId = await addTheme(db, versionId, {
       key: theme.name.toLowerCase().replace(/ /g, '-'),
       ...theme,
     })
     await db
-      .update(schema.modThemePreviews)
-      .set({ segments: screenOf(theme.name) })
-      .where(eq(schema.modThemePreviews.themeId, themeId))
+      .update(schema.themes)
+      .set({ terminalSegments: screenOf(theme.name) })
+      .where(eq(schema.themes.id, themeId))
   }
 }
 
@@ -155,29 +154,6 @@ describe('paletteCardResponse', { timeout: 20_000 }, () => {
 
     const expected = await toElementPng(
       themesCard({ title: 'Tokyo Night themes for Claude Desktop', count: 1, screens: [] }),
-    )
-
-    expect(
-      (await bytes(await paletteCardResponse(db, 'tokyo-night'))).equals(Buffer.from(expected)),
-    ).toBe(true)
-  })
-
-  // ADR 0014: a palette whose only themes are unreviewed shares as not reviewed.
-  it('names a palette of unreviewed themes alone as not reviewed', async () => {
-    const shown = await addShownDraft(db, {
-      slug: 'tokyo-pack',
-      pluginName: 'tokyo-pack',
-      repoUrl: 'https://github.com/ada/tokyo-pack',
-    })
-    await addDesktopTheme(db, shown.versionId, { key: 'tokyo-night', name: 'Tokyo Night' })
-
-    const expected = await toElementPng(
-      themesCard({
-        title: 'Tokyo Night themes for Claude Desktop',
-        count: 1,
-        screens: [],
-        reviewed: false,
-      }),
     )
 
     expect(

@@ -1,11 +1,10 @@
 import type { PGlite } from '@electric-sql/pglite'
-import { eq, inArray } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import * as schema from '@/db/schema'
-import { getPublishedConfigs } from '@/gallery/config-items'
+import { getConfigSource, getPublishedConfigs } from '@/gallery/config-items'
 import { selectCardPreviews } from '@/gallery/queries'
-import { CONFIG_COPY_EVENTS, trendingScore } from '@/gallery/trending'
 import { storePreviews } from '@/render/store'
 import { migratedPGlite } from '../helpers/test-db'
 
@@ -37,7 +36,6 @@ interface SeedOpts {
   slug: string
   title: string
   sha: string
-  upvoteCount?: number
   copyCount?: number
   createdAt?: Date
   reviewedAt?: Date
@@ -45,15 +43,13 @@ interface SeedOpts {
 }
 
 async function seedPublished(opts: SeedOpts) {
-  // Insert the config first so the version's config_id FK is satisfiable, then
-  // back-patch the config's current_version_id (which has no FK constraint).
   const cfgRows = await db
-    .insert(schema.configs)
+    .insert(schema.listings)
     .values({
+      kind: 'status_line',
       slug: opts.slug,
       authorId: 'u1',
       status: 'published',
-      upvoteCount: opts.upvoteCount ?? 0,
       copyCount: opts.copyCount ?? 0,
       firstPublishedAt: opts.reviewedAt ?? opts.createdAt ?? new Date(),
       ...(opts.createdAt !== undefined ? { createdAt: opts.createdAt } : {}),
@@ -61,25 +57,24 @@ async function seedPublished(opts: SeedOpts) {
     .returning()
   const cfg = cfgRows[0]!
   const verRows = await db
-    .insert(schema.configVersions)
+    .insert(schema.listingVersions)
     .values({
-      configId: cfg.id,
+      listingId: cfg.id,
+      kind: 'status_line',
       versionNumber: 1,
       title: opts.title,
       description: 'desc',
       source: '#!/usr/bin/env bash\necho hi',
       interpreter: 'bash',
       contentSha256: opts.sha,
-      status: 'approved',
       ...(opts.networkHosts !== undefined ? { networkHosts: opts.networkHosts } : {}),
-      ...(opts.reviewedAt !== undefined ? { reviewedAt: opts.reviewedAt } : {}),
     })
     .returning()
   const ver = verRows[0]!
   await db
-    .update(schema.configs)
+    .update(schema.listings)
     .set({ currentVersionId: ver.id })
-    .where(eq(schema.configs.id, cfg.id))
+    .where(eq(schema.listings.id, cfg.id))
   await storePreviews(db, opts.sha, [
     {
       scenarioKey: 'clean-main',
@@ -99,7 +94,8 @@ describe('getPublishedConfigs', () => {
   it('returns only published configs, newest first, with the clean-main preview', async () => {
     await seedPublished({ slug: 'older', title: 'Older', sha: 'a'.repeat(64) })
     await seedPublished({ slug: 'newer', title: 'Newer', sha: 'b'.repeat(64) })
-    await db.insert(schema.configs).values({
+    await db.insert(schema.listings).values({
+      kind: 'status_line',
       slug: 'draft-one',
       authorId: 'u1',
       status: 'draft',
@@ -135,15 +131,16 @@ describe('selectCardPreviews', () => {
     const fallbackSha = 'fallback-preview'.padEnd(64, '0')
     const preview = (scriptSha: string, scenarioKey: string, text: string) => ({
       scriptSha,
+      surface: 'terminal' as const,
       scenarioKey,
       segments: [{ text, fg: null, bg: null, bold: false, italic: false, underline: false }],
       rawStdout: text,
       exitCode: 0,
-      timedOut: 0,
+      timedOut: false,
       trace: { networkAttempts: [], sensitiveReads: [], spawnedProcesses: [] },
     })
     await db
-      .insert(schema.previews)
+      .insert(schema.listingPreviews)
       .values([
         preview(preferredSha, 'a-first', 'not preferred'),
         preview(preferredSha, 'clean-main', 'preferred'),
@@ -161,8 +158,9 @@ describe('selectCardPreviews', () => {
 
   it('omits default style fields so each segment serializes compactly', async () => {
     const sha = 'compact-preview'.padEnd(64, '0')
-    await db.insert(schema.previews).values({
+    await db.insert(schema.listingPreviews).values({
       scriptSha: sha,
+      surface: 'terminal',
       scenarioKey: 'clean-main',
       segments: [
         {
@@ -178,7 +176,7 @@ describe('selectCardPreviews', () => {
       ],
       rawStdout: 'main x',
       exitCode: 0,
-      timedOut: 0,
+      timedOut: false,
       trace: { networkAttempts: [], sensitiveReads: [], spawnedProcesses: [] },
     })
 
@@ -203,7 +201,6 @@ describe('getPublishedConfigs sorting', () => {
       slug: 'sort-top-5',
       title: 'Top5',
       sha: '1'.repeat(64),
-      upvoteCount: 1,
       copyCount: 5,
       createdAt: new Date(BASE.getTime() - msPerDay),
     })
@@ -211,7 +208,6 @@ describe('getPublishedConfigs sorting', () => {
       slug: 'sort-top-1',
       title: 'Top1',
       sha: '2'.repeat(64),
-      upvoteCount: 9,
       copyCount: 1,
       createdAt: new Date(BASE.getTime() - 2 * msPerDay),
     })
@@ -219,7 +215,6 @@ describe('getPublishedConfigs sorting', () => {
       slug: 'sort-top-3',
       title: 'Top3',
       sha: '3'.repeat(64),
-      upvoteCount: 4,
       copyCount: 3,
       createdAt: new Date(BASE.getTime() - 3 * msPerDay),
     })
@@ -273,14 +268,14 @@ describe('getPublishedConfigs sorting', () => {
       copyCount: 100,
       createdAt: new Date(),
     })
-    await db.insert(schema.copyEvents).values([
+    await db.insert(schema.listingCopyEvents).values([
       {
-        configId: oldSubmission.id,
+        listingId: oldSubmission.id,
         ipHash: 'recent-copy',
         createdAt: new Date(Date.now() - msPerHour),
       },
       {
-        configId: newSubmission.id,
+        listingId: newSubmission.id,
         ipHash: 'old-copy',
         createdAt: new Date(Date.now() - 14 * msPerDay),
       },
@@ -306,25 +301,21 @@ describe('getPublishedConfigs sorting', () => {
       sha: 'cc'.repeat(32),
     })
     const now = Date.now()
-    await db.insert(schema.copyEvents).values([
-      { configId: recent.id, ipHash: 'half-life-recent', createdAt: new Date(now) },
+    await db.insert(schema.listingCopyEvents).values([
+      { listingId: recent.id, ipHash: 'half-life-recent', createdAt: new Date(now) },
       {
-        configId: weekOld.id,
+        listingId: weekOld.id,
         ipHash: 'half-life-week-old',
         createdAt: new Date(now - 7 * msPerDay),
       },
     ])
 
-    const scores = await db
-      .select({
-        id: schema.configs.id,
-        score: trendingScore(schema.configs.id, CONFIG_COPY_EVENTS),
-      })
-      .from(schema.configs)
-      .where(inArray(schema.configs.id, [recent.id, weekOld.id]))
-    const scoreById = new Map(scores.map((row) => [row.id, Number(row.score)]))
+    const { items } = await getConfigSource(db, { sort: 'trending' })
+    const scoreBySlug = new Map(items.map((row) => [row.item.card.slug, Number(row.sortKey)]))
 
-    expect(scoreById.get(weekOld.id)! / scoreById.get(recent.id)!).toBeCloseTo(0.5, 2)
+    expect(
+      scoreBySlug.get('trend-half-life-week-old')! / scoreBySlug.get('trend-half-life-recent')!,
+    ).toBeCloseTo(0.5, 2)
   })
 
   it('does not expose upvoteCount on GalleryCard', async () => {
@@ -334,7 +325,6 @@ describe('getPublishedConfigs sorting', () => {
       // Unique sha: storePreviews deletes-then-inserts by sha, so reusing another config's sha
       // (this was '9'.repeat(64), shared with trend-old-copies) silently wipes its preview.
       sha: 'f'.repeat(64),
-      upvoteCount: 7,
       copyCount: 1000,
     })
 
@@ -382,7 +372,7 @@ describe('getPublishedConfigs query count', () => {
     await getPublishedConfigs(loggedDb)
 
     expect(loggedQueries[0]).not.toMatch(
-      /"config_versions"\."(?:source|source_html|generated_content)"/,
+      /"listing_versions"\."(?:source|source_html|generated_content)"/,
     )
   })
 
@@ -400,7 +390,7 @@ describe('getPublishedConfigs query count', () => {
 
     await getPublishedConfigs(loggedDb)
 
-    expect(loggedQueries[1]).toMatch(/^select distinct on \("previews"\."script_sha"\)/)
+    expect(loggedQueries[1]).toMatch(/^select distinct on \("listing_previews"\."script_sha"\)/)
   })
 
   it('issues a constant number of queries regardless of card count (no N+1)', async () => {

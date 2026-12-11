@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { ResourcesShowcase } from '@/compare/pages'
 import type { GalleryCard } from '@/gallery/queries'
 import type { RankedCard } from '@/gallery/why-line'
 
@@ -43,16 +42,12 @@ vi.mock('@/gallery/ranked-card-list', () => ({
 const { RESOURCE_SECTIONS } = await import('@/resources/data')
 const { ResourcesContent } = await import('@/resources/resources-content')
 
-const NONE: ResourcesShowcase = { cards: [], alternatives: {} }
+const NONE: RankedCard[] = []
 const ORIGIN = 'https://site.example.test'
-const CCSTATUSLINE_URL = 'https://github.com/sirmalloc/ccstatusline'
-const SHOWCASE: ResourcesShowcase = {
-  cards: [
-    { card: { slug: 'usage-bar' } as GalleryCard, why: 'Shows tokens.' },
-    { card: { slug: 'powerline-cost' } as GalleryCard, why: 'Shows cost.' },
-  ],
-  alternatives: { [CCSTATUSLINE_URL]: 'ccstatusline' },
-}
+const SHOWCASE: RankedCard[] = [
+  { card: { slug: 'usage-bar' } as GalleryCard, why: 'Shows tokens.' },
+  { card: { slug: 'powerline-cost' } as GalleryCard, why: 'Shows cost.' },
+]
 
 const ALL = RESOURCE_SECTIONS.flatMap((s) => s.resources)
 
@@ -219,27 +214,6 @@ describe('ResourcesContent', () => {
     expect(container.querySelector('a[href="/submit"]')).not.toBeNull()
   })
 
-  // 93% of the page's visible searches name a tool, so a tool's name opens the tool itself. A
-  // compared tool's alternatives page stays one click away in the line under its name.
-  it("links a compared tool's name to its repo and its alternatives page from the line under it", () => {
-    render(<ResourcesContent signedIn={false} showcase={SHOWCASE} origin={ORIGIN} />)
-
-    const heading = screen.getByRole('heading', { level: 3, name: 'ccstatusline' })
-    const name = within(heading).getByRole('link')
-    expect(name.getAttribute('href')).toBe(CCSTATUSLINE_URL)
-    expect(name.getAttribute('target')).toBe('_blank')
-    const meta = heading.nextElementSibling as HTMLElement
-    expect(meta.textContent).toBe('GitHub · Alternatives to ccstatusline')
-    expect(
-      within(meta).getByRole('link', { name: 'Alternatives to ccstatusline' }).getAttribute('href'),
-    ).toBe('/alternatives/ccstatusline')
-    const plain = screen.getByRole('heading', { level: 3, name: 'claude-powerline' })
-    expect(within(plain).getByRole('link').getAttribute('href')).toBe(
-      'https://github.com/Owloops/claude-powerline',
-    )
-    expect(plain.nextElementSibling?.textContent).toBe('GitHub')
-  })
-
   it('shows rendered status lines that do the same job right after the tools', () => {
     const { container } = render(
       <ResourcesContent signedIn={false} showcase={SHOWCASE} origin={ORIGIN} />,
@@ -258,9 +232,6 @@ describe('ResourcesContent', () => {
       'usage-bar',
       'powerline-cost',
     ])
-    expect(
-      screen.getByText(/^Status lines from the gallery that cover at least three/),
-    ).toBeTruthy()
   })
 
   it('leaves the previews out when no status line matches', () => {

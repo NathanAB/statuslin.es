@@ -27,10 +27,11 @@ afterAll(async () => {
 })
 
 /** Insert a config with a given slug + status. Returns its id. */
-async function seedConfig(slug: string, status: string): Promise<string> {
+async function seedConfig(slug: string, status: schema.ListingStatus): Promise<string> {
   const [row] = await db
-    .insert(schema.configs)
+    .insert(schema.listings)
     .values({
+      kind: 'status_line',
       slug,
       authorId: 'takedown-author',
       status,
@@ -43,29 +44,29 @@ async function seedConfig(slug: string, status: string): Promise<string> {
 async function seedPublishedWithVersion(slug: string): Promise<void> {
   const configId = await seedConfig(slug, 'published')
   const [version] = await db
-    .insert(schema.configVersions)
+    .insert(schema.listingVersions)
     .values({
-      configId,
+      listingId: configId,
+      kind: 'status_line',
       versionNumber: 1,
       title: `Config ${slug}`,
       description: '',
       source: '#!/bin/bash\necho hi',
       interpreter: 'bash',
       contentSha256: `sha-${slug}`,
-      status: 'approved',
     })
     .returning()
   await db
-    .update(schema.configs)
+    .update(schema.listings)
     .set({ currentVersionId: version?.id })
-    .where(eq(schema.configs.id, configId))
+    .where(eq(schema.listings.id, configId))
 }
 
 async function statusOf(slug: string): Promise<string | undefined> {
   const [row] = await db
-    .select({ status: schema.configs.status })
-    .from(schema.configs)
-    .where(eq(schema.configs.slug, slug))
+    .select({ status: schema.listings.status })
+    .from(schema.listings)
+    .where(eq(schema.listings.slug, slug))
   return row?.status
 }
 

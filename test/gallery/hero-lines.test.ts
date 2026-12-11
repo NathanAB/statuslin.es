@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import * as schema from '@/db/schema'
 import { getConfigSource } from '@/gallery/config-items'
 import { getHeroLines, HERO_SCENARIO_KEY, HERO_SIZE } from '@/gallery/hero-lines'
+import { legacyPreviewKey, previewImageUrl } from '@/lib/r2'
 import { openTestDb, type TestDb } from '../mods/seed-mods'
 import {
   addConfigDesktopPreview,
@@ -12,24 +13,26 @@ import {
 
 let db: TestDb
 let close: () => Promise<void>
+let line7VersionId: string
 
 const shaOf = (slug: string) => slug.padEnd(64, '0')
 
 async function addPreview(slug: string, scenarioKey: string, text: string) {
-  await db.insert(schema.previews).values({
+  await db.insert(schema.listingPreviews).values({
     scriptSha: shaOf(slug),
+    surface: 'terminal',
     scenarioKey,
     segments: [{ text, fg: null, bg: null, bold: false, italic: false, underline: false }],
     rawStdout: text,
     exitCode: 0,
-    timedOut: 0,
+    timedOut: false,
     trace: { networkAttempts: [], sensitiveReads: [], spawnedProcesses: [] },
   })
 }
 
-async function addCopies(configId: string, count: number) {
+async function addCopies(listingId: string, count: number) {
   for (let i = 0; i < count; i++) {
-    await db.insert(schema.copyEvents).values({ configId, ipHash: `${configId}-${i}` })
+    await db.insert(schema.listingCopyEvents).values({ listingId, ipHash: `${listingId}-${i}` })
   }
 }
 
@@ -39,7 +42,10 @@ beforeAll(async () => {
   for (let i = 0; i < 10; i++) {
     const id = await addPublishedConfig(db, `line-${i}`)
     await addCopies(id, (i * 7) % 10)
-    if (i === 7) await addConfigDesktopPreview(db, await currentVersionOf(db, id))
+    if (i === 7) {
+      line7VersionId = await currentVersionOf(db, id)
+      await addConfigDesktopPreview(db, line7VersionId)
+    }
   }
   await addPublishedConfig(db, 'drafted', { status: 'draft' })
   await addPreview('line-7', 'clean-main', 'clean')
@@ -93,7 +99,7 @@ describe('getHeroLines', () => {
     const lines = await getHeroLines(db)
 
     expect(lines.find((l) => l.slug === 'line-7')?.desktop).toEqual({
-      src: expect.stringMatching(/\/desktop\.png\?r=\d+$/),
+      src: previewImageUrl(legacyPreviewKey('config', line7VersionId, 'shot')),
       width: CONFIG_DESKTOP_SHOT.width,
       height: CONFIG_DESKTOP_SHOT.height,
     })

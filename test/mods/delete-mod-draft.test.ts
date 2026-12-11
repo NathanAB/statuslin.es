@@ -13,7 +13,7 @@ beforeAll(async () => {
   await db.insert(schema.user).values({ id: 'ada', name: 'ada', email: 'ada@test.com' })
 })
 beforeEach(async () => {
-  await db.delete(schema.mods)
+  await db.delete(schema.listings)
 })
 afterAll(async () => {
   await close()
@@ -25,7 +25,7 @@ async function deleteDraft(args: string[]) {
   return { exitCode, output: lines.join('\n') }
 }
 
-const modCount = async () => (await db.select().from(schema.mods)).length
+const modCount = async () => (await db.select().from(schema.listings)).length
 
 /** A submitted draft: its first version pending review. */
 async function submittedDraft(slug: string) {
@@ -64,7 +64,10 @@ describe('delete-mod-draft', () => {
     expect(exitCode).toBe(0)
     expect(await modCount()).toBe(0)
     expect(
-      await db.select().from(schema.modVersions).where(eq(schema.modVersions.modId, modId)),
+      await db
+        .select()
+        .from(schema.listingVersions)
+        .where(eq(schema.listingVersions.listingId, modId)),
     ).toEqual([])
     expect(await db.select().from(schema.submissions)).toEqual([])
   })

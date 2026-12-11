@@ -1,8 +1,8 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import * as schema from '@/db/schema'
 import { getConfigBySlug } from '@/gallery/queries'
-import { configDesktopPreviewPath } from '@/lib/site'
+import { previewImageUrl } from '@/lib/r2'
 import { openTestDb, type TestDb } from '../mods/seed-mods'
 import { addConfigDesktopPreview, addPublishedConfig, currentVersionOf } from './seed-configs'
 
@@ -21,14 +21,19 @@ describe("a status line page's Desktop preview", () => {
     const versionId = await currentVersionOf(db, await addPublishedConfig(db, 'shot'))
     await addConfigDesktopPreview(db, versionId)
     const [row] = await db
-      .select({ createdAt: schema.configDesktopPreviews.createdAt })
-      .from(schema.configDesktopPreviews)
-      .where(eq(schema.configDesktopPreviews.configVersionId, versionId))
+      .select({ imageKey: schema.listingPreviews.imageKey })
+      .from(schema.listingPreviews)
+      .where(
+        and(
+          eq(schema.listingPreviews.listingVersionId, versionId),
+          eq(schema.listingPreviews.surface, 'desktop'),
+        ),
+      )
 
     expect((await getConfigBySlug(db, 'shot'))?.desktop).toEqual({
       kind: 'shot',
       shot: {
-        src: configDesktopPreviewPath(versionId, row?.createdAt as Date),
+        src: previewImageUrl(row?.imageKey as string),
         width: 790,
         height: 40,
       },

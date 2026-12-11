@@ -1,7 +1,6 @@
 import type { PageCopy } from '@/content/types'
 import { LLMS_FULL_PATH, modPath } from '@/lib/site'
 import { type LlmsFacet, type LlmsPalette, siteBlocks } from './llms-site'
-import { escapeMarkdownLinks, flat, oneLine, untrusted } from './llms-text'
 
 /**
  * The `/llms.txt` body (see llmstxt.org) — a plain-markdown map of the site for AI answer
@@ -192,4 +191,28 @@ function plainTextResponse(body: string): Response {
       'Cache-Control': 'max-age=86400',
     },
   })
+}
+
+const MAX_SUMMARY_CHARS = 160
+
+/** Text an author wrote, or copy written from their script: one line, with no live link syntax. */
+export function untrusted(text: string): string {
+  return escapeMarkdownLinks(flat(text))
+}
+
+/** Authors write titles and descriptions, so a `](` or `<url>` in them must not forge a link. */
+export function escapeMarkdownLinks(text: string): string {
+  return text.replace(/[\\[\]<>]/g, (c) => `\\${c}`)
+}
+
+export function flat(text: string): string {
+  return text.replace(/\s+/g, ' ').trim()
+}
+
+export function oneLine(text: string): string {
+  const line = flat(text)
+  if (line.length <= MAX_SUMMARY_CHARS)
+    return line === '' || /[.!?]$/.test(line) ? line : `${line}.`
+  const cut = line.slice(0, MAX_SUMMARY_CHARS - 1)
+  return `${cut.slice(0, cut.lastIndexOf(' '))}…`
 }

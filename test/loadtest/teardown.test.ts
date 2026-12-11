@@ -35,7 +35,7 @@ describe('teardownLoadConfigs', () => {
     const cards = await getPublishedConfigs(db, 'new')
     expect(cards.filter((c) => c.slug.startsWith('loadtest-')).length).toBe(0)
     // Previews and synthetic authors are fully gone (this fresh db held only load-test data).
-    expect((await db.select().from(schema.previews)).length).toBe(0)
+    expect((await db.select().from(schema.listingPreviews)).length).toBe(0)
     expect((await db.select().from(schema.user)).length).toBe(0)
   })
 

@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { LiveVersion } from '@/review/live-version'
-import type { DashboardRow } from '@/review/queue'
+import type { DashboardRow, LiveVersion } from '@/review/queue'
 
 vi.mock('@tanstack/react-router', async (orig) => ({
   ...(await orig<typeof import('@tanstack/react-router')>()),
@@ -32,7 +31,6 @@ function row(
       status: 'published',
       authorId: 'u1',
       author: { name: 'Test User', username: 'test', image: null },
-      upvoteCount: 0,
       copyCount: 0,
       createdAt: new Date('2026-06-13T12:00:00Z'),
     },
@@ -49,7 +47,6 @@ function row(
       networkHosts: liveVersion.networkHosts,
       readsClaudeToken: false,
       rejectionReason: null,
-      rejectionEmailStatus: null,
       ...version,
     },
     renderJob: {

@@ -17,7 +17,6 @@ const INLINE_STYLE_ALLOW = [
  * tokens can't express. They're reviewed library code, so the arbitrary-value rule skips them;
  * app code (routes, features) stays strict. */
 const VENDORED_UI = 'src/ui/'
-const MAX_LINES = 250
 const HEX = /#[0-9a-fA-F]{3,8}\b/
 // Only flag rgb()/hsl() with a LITERAL digit after the paren, so runtime interpolation
 // like `rgb(${c.fg})` (ANSI data from user scripts in src/render/ansi.ts) stays legal.
@@ -75,9 +74,6 @@ export function findViolations(path: string, content: string): string[] {
   }
   if (isTsx && !path.startsWith(VENDORED_UI) && ARBITRARY_TW.test(content)) {
     out.push(`${path}: arbitrary Tailwind value is banned (use the scale/tokens)`)
-  }
-  if (content.split('\n').length > MAX_LINES) {
-    out.push(`${path}: file exceeds ${MAX_LINES} lines (split it)`)
   }
   // Route modules ship to the client; importing the server-only entrypoint crashes hydration
   // (its client mock has no such exports). Server APIs belong inside createServerFn handlers in

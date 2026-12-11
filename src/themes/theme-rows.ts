@@ -1,63 +1,59 @@
 import { and, asc, eq, isNotNull, or, type SQL, sql } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
-import {
-  mods,
-  modThemeDesktopPreviews,
-  modThemePreviews,
-  modThemes,
-  modVersions,
-} from '@/db/schema'
-import { themeDesktopPreviewPath } from '@/lib/site'
+import { listings, listingVersions, themes } from '@/db/schema'
+import type { AppDb } from '@/db/types'
+import { previewImageUrl } from '@/lib/site'
 import { versionIsThemeOnly } from '@/mods/queries'
-import { versionOwner } from '@/mods/unreviewed-queries'
 import { compactSegments } from '@/render/compact-segments'
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
-/**
- * Every recorded theme of a listed mod's live version. `listed` says which mods: published ones,
- * or curated drafts shown as unreviewed mods.
- */
+/** Every recorded theme of a published mod's live version. */
 export function listedThemes<Extra extends Record<string, SQL | SQL.Aliased>>(
-  db: Db,
-  listed: SQL,
+  db: AppDb,
   extra: Extra,
   where?: SQL,
 ) {
   return db
     .select({
       ...extra,
-      id: modThemes.id,
-      key: modThemes.key,
-      kind: modThemes.kind,
-      name: modThemes.name,
-      window: modThemes.window,
-      usesTerminalColors: modThemes.usesTerminalColors,
-      switchSteps: modThemes.switchSteps,
-      segments: modThemePreviews.segments,
+      id: themes.id,
+      key: themes.key,
+      kind: themes.kind,
+      name: themes.name,
+      window: themes.window,
+      usesTerminalColors: themes.usesTerminalColors,
+      switchSteps: themes.switchSteps,
+      segments: themes.terminalSegments,
       shot: {
-        width: modThemeDesktopPreviews.width,
-        height: modThemeDesktopPreviews.height,
-        cardWidth: modThemeDesktopPreviews.cardWidth,
-        cardHeight: modThemeDesktopPreviews.cardHeight,
-        renderedAt: modThemeDesktopPreviews.createdAt,
+        imageKey: themes.imageKey,
+        width: themes.width,
+        height: themes.height,
+        cardImageKey: themes.cardImageKey,
+        cardWidth: themes.cardWidth,
+        cardHeight: themes.cardHeight,
       },
-      plugin: { id: mods.id, slug: mods.slug, title: mods.title, authorGithub: mods.authorGithub },
-      mod: { owner: versionOwner, pluginName: mods.pluginName },
+      plugin: {
+        id: listings.id,
+        slug: listings.slug,
+        title: listings.title,
+        authorGithub: listings.authorGithub,
+      },
       themeOnly: versionIsThemeOnly,
-      footprint: modVersions.footprint,
+      footprint: listingVersions.footprint,
     })
-    .from(modThemes)
-    .leftJoin(modThemePreviews, eq(modThemePreviews.themeId, modThemes.id))
-    .leftJoin(modThemeDesktopPreviews, eq(modThemeDesktopPreviews.themeId, modThemes.id))
-    .innerJoin(modVersions, eq(modVersions.id, modThemes.modVersionId))
-    .innerJoin(mods, and(eq(mods.currentVersionId, modVersions.id), listed))
+    .from(themes)
+    .innerJoin(listingVersions, eq(listingVersions.id, themes.listingVersionId))
+    .innerJoin(
+      listings,
+      and(
+        eq(listings.currentVersionId, listingVersions.id),
+        eq(listings.kind, 'mod'),
+        eq(listings.status, 'published'),
+      ),
+    )
     .where(
       and(
         or(
-          and(eq(modThemes.kind, 'terminal'), isNotNull(modThemePreviews.id)),
-          and(eq(modThemes.kind, 'desktop'), isNotNull(modThemeDesktopPreviews.id)),
+          and(eq(themes.kind, 'terminal'), isNotNull(themes.terminalSegments)),
+          and(eq(themes.kind, 'desktop'), isNotNull(themes.imageKey)),
         ),
         where,
       ),
@@ -66,11 +62,10 @@ export function listedThemes<Extra extends Record<string, SQL | SQL.Aliased>>(
 }
 
 /** Themes by name, whatever its case. */
-export const byName = [asc(sql`lower(${modThemes.name})`), asc(modThemes.key)]
+export const byName = [asc(sql`lower(${themes.name})`), asc(themes.key)]
 
 export type ThemeRow = Awaited<ReturnType<typeof listedThemes<Record<never, SQL>>>>[number]
 
-/** What a theme card shows of the theme itself: its name, window and recorded preview. */
 export function toLook({ id, key, name, window, segments, shot, ...row }: ThemeRow) {
   const base = { id, key, name, window }
   if (row.kind === 'terminal') {
@@ -81,17 +76,25 @@ export function toLook({ id, key, name, window, segments, shot, ...row }: ThemeR
       usesTerminalColors: row.usesTerminalColors,
     }
   }
-  if (shot === null) throw new Error(`Desktop theme ${id} was listed without its shot`)
-  const { width, height, cardWidth, cardHeight, renderedAt } = shot
+  if (
+    !shot.imageKey ||
+    !shot.width ||
+    !shot.height ||
+    !shot.cardImageKey ||
+    !shot.cardWidth ||
+    !shot.cardHeight
+  ) {
+    throw new Error(`Desktop theme ${id} was listed without its shot`)
+  }
   return {
     ...base,
     kind: row.kind,
     preview: {
-      shot: { src: themeDesktopPreviewPath(id, renderedAt), width, height },
+      shot: { src: previewImageUrl(shot.imageKey), width: shot.width, height: shot.height },
       card: {
-        src: themeDesktopPreviewPath(id, renderedAt, 'card'),
-        width: cardWidth,
-        height: cardHeight,
+        src: previewImageUrl(shot.cardImageKey),
+        width: shot.cardWidth,
+        height: shot.cardHeight,
       },
     },
   }

@@ -116,7 +116,7 @@ const ITEMS: HeroItem[] = [
 
 const heading = 'Claude Code mods'
 const renderHero = () => render(<HomeHero heading={heading} items={ITEMS} />)
-const picker = () => screen.getByRole('radiogroup', { name: 'Pick a mod' })
+const picker = () => screen.getByRole('radiogroup', { name: 'Pick a status line or mod' })
 const pick = (name: RegExp) => fireEvent.click(within(picker()).getByRole('radio', { name }))
 const views = () => screen.getByRole('radiogroup', { name: 'Show it in' })
 const showIn = (name: 'Terminal' | 'Claude Desktop') =>
@@ -148,7 +148,7 @@ describe('HomeHero', () => {
     expect(html).toContain(`<h1`)
     expect(html).toContain(heading)
     expect(html).toContain('Track your usage limits, context window, git branch and more.')
-    expect(html).toContain('Pick a mod and see it in action.')
+    expect(html).toContain('Pick a status line or mod and see it in action.')
     expect(html).not.toMatch(/row under your prompt/)
     expect(html).toContain('panel clean')
     expect(html).toContain('Fix the flaky date test in utils')
@@ -264,10 +264,9 @@ describe('HomeHero', () => {
     const shotIn = (name: string) =>
       screen.getByRole('img', { name }).querySelector('img')?.getAttribute('src')
     expect(shotIn('Dreambase Panel in Claude Desktop')).toBe(SHOT.src)
-    // A status line shows in Desktop only through statusline-anywhere, so the frame says so.
-    const viaAnywhere = () =>
-      screen.queryByText('Status lines show here through statusline-anywhere.')
-    expect(viaAnywhere()).toBeTruthy()
+    // A status line shows in Desktop only through statusline-anywhere, so the frame links to it.
+    const viaAnywhere = () => screen.queryByRole('link', { name: 'statusline-anywhere' })
+    expect(viaAnywhere()?.getAttribute('href')).toBe('/mods/statusline-anywhere')
     // A status line's shot is only its strip, so the Code tab's prompt box is drawn under it.
     const promptBox = () => screen.queryByText('Type / for commands')
     expect(promptBox()).toBeTruthy()

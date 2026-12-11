@@ -63,18 +63,18 @@ async function publishConfig(
 ): Promise<{ configId: string; versionId: string }> {
   const configId = await addPublishedConfig(db, slug, { allTags: COMPARE_JOBS })
   const [config] = await db
-    .update(schema.configs)
+    .update(schema.listings)
     .set({ copyCount: opts.copyCount, createdAt: new Date(opts.createdAt) })
-    .where(eq(schema.configs.id, configId))
-    .returning({ versionId: schema.configs.currentVersionId })
+    .where(eq(schema.listings.id, configId))
+    .returning({ versionId: schema.listings.currentVersionId })
   if (!config?.versionId) throw new Error(`config ${slug} has no current version`)
   return { configId, versionId: config.versionId }
 }
 
-async function copiedAt(db: TestDb, configId: string, at: string): Promise<void> {
+async function copiedAt(db: TestDb, listingId: string, at: string): Promise<void> {
   await db
-    .insert(schema.copyEvents)
-    .values({ configId, ipHash: `ip-${at}`, createdAt: new Date(at) })
+    .insert(schema.listingCopyEvents)
+    .values({ listingId, ipHash: `ip-${at}`, createdAt: new Date(at) })
 }
 
 describe('sitemap lastmod when the newest copy is the newest change', () => {
@@ -128,13 +128,12 @@ describe('sitemap lastmod when a listed status line went live last', () => {
 
     const meter = await seedMod(db, 'meter', 'published', 'a')
     await db
-      .update(schema.modVersions)
+      .update(schema.listingVersions)
       .set({ createdAt: new Date('2026-09-30T12:00:00Z') })
-      .where(eq(schema.modVersions.id, meter.versionId))
+      .where(eq(schema.listingVersions.id, meter.versionId))
     await db.insert(schema.submissions).values({
       id: meter.versionId,
       kind: 'mod',
-      modVersionId: meter.versionId,
       submittedBy: AUTHOR_ID,
       status: 'approved',
       reviewedAt: new Date('2026-10-08T10:00:00Z'),

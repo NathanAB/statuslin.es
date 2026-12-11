@@ -44,11 +44,12 @@ const OLD_FORMAT = {
 
 async function seedConfig(
   slug: string,
-  opts: { status?: string; generatedContent?: unknown } = {},
+  opts: { status?: schema.ListingStatus; generatedContent?: unknown } = {},
 ): Promise<string> {
   const [config] = await db
-    .insert(schema.configs)
+    .insert(schema.listings)
     .values({
+      kind: 'status_line',
       slug,
       authorId: 'u1',
       status: opts.status ?? 'published',
@@ -56,23 +57,23 @@ async function seedConfig(
     .returning()
   if (!config) throw new Error('config seed failed')
   const [version] = await db
-    .insert(schema.configVersions)
+    .insert(schema.listingVersions)
     .values({
-      configId: config.id,
+      listingId: config.id,
+      kind: 'status_line',
       versionNumber: 1,
       title: `Config ${slug}`,
       source: 'echo "$BRANCH"',
       interpreter: 'bash',
       contentSha256: `sha-${slug}`,
-      status: 'approved',
       generatedContent: opts.generatedContent ?? null,
     })
     .returning()
   if (!version) throw new Error('version seed failed')
   await db
-    .update(schema.configs)
+    .update(schema.listings)
     .set({ currentVersionId: version.id })
-    .where(eq(schema.configs.id, config.id))
+    .where(eq(schema.listings.id, config.id))
   return version.id
 }
 
@@ -129,9 +130,9 @@ describe('prepareContentGenerationRequest', () => {
     expect(request.tagsPrompt).toContain('main | Opus')
     expect(request.tagsPrompt).not.toContain('\u001b')
     const [row] = await db
-      .select({ generatedContent: schema.configVersions.generatedContent })
-      .from(schema.configVersions)
-      .where(eq(schema.configVersions.id, versionId))
+      .select({ generatedContent: schema.listingVersions.generatedContent })
+      .from(schema.listingVersions)
+      .where(eq(schema.listingVersions.id, versionId))
     expect(row?.generatedContent).toBeNull()
   })
 
@@ -176,16 +177,16 @@ describe('content generation responses', () => {
 
     const [stored] = await db
       .select({
-        generatedContent: schema.configVersions.generatedContent,
-        tags: schema.configs.tags,
-        allTags: schema.configs.allTags,
+        generatedContent: schema.listingVersions.generatedContent,
+        tags: schema.listings.tags,
+        allTags: schema.listings.allTags,
       })
-      .from(schema.configs)
+      .from(schema.listings)
       .innerJoin(
-        schema.configVersions,
-        eq(schema.configVersions.id, schema.configs.currentVersionId),
+        schema.listingVersions,
+        eq(schema.listingVersions.id, schema.listings.currentVersionId),
       )
-      .where(eq(schema.configs.slug, 'apply-response'))
+      .where(eq(schema.listings.slug, 'apply-response'))
     expect(stored?.generatedContent).toEqual(CONTENT)
     expect(stored?.tags).toEqual(['git', 'minimal'])
     expect(stored?.allTags).toEqual(expect.arrayContaining(['git', 'minimal', 'bash']))
@@ -221,10 +222,10 @@ describe('content generation responses', () => {
       (
         await db
           .select({
-            id: schema.configVersions.id,
-            generatedContent: schema.configVersions.generatedContent,
+            id: schema.listingVersions.id,
+            generatedContent: schema.listingVersions.generatedContent,
           })
-          .from(schema.configVersions)
+          .from(schema.listingVersions)
       ).map((row) => [row.id, row.generatedContent]),
     )
     expect(byId.get(validVersionId)).toBeNull()
@@ -267,27 +268,27 @@ describe('content generation responses', () => {
     const validVersionId = await seedConfig('version-batch-valid')
     const staleVersionId = await seedConfig('version-batch-stale')
     const [staleConfig] = await db
-      .select({ id: schema.configs.id })
-      .from(schema.configs)
-      .where(eq(schema.configs.slug, 'version-batch-stale'))
+      .select({ id: schema.listings.id })
+      .from(schema.listings)
+      .where(eq(schema.listings.slug, 'version-batch-stale'))
     if (!staleConfig) throw new Error('stale config seed failed')
     const [replacement] = await db
-      .insert(schema.configVersions)
+      .insert(schema.listingVersions)
       .values({
-        configId: staleConfig.id,
+        listingId: staleConfig.id,
+        kind: 'status_line',
         versionNumber: 2,
         title: 'Config version-batch-stale',
         source: 'echo replacement',
         interpreter: 'bash',
         contentSha256: 'sha-version-batch-stale-v2',
-        status: 'approved',
       })
       .returning()
     if (!replacement) throw new Error('replacement version seed failed')
     await db
-      .update(schema.configs)
+      .update(schema.listings)
       .set({ currentVersionId: replacement.id })
-      .where(eq(schema.configs.id, staleConfig.id))
+      .where(eq(schema.listings.id, staleConfig.id))
 
     const responses = parseContentGenerationResponses(
       JSON.stringify([
@@ -312,9 +313,9 @@ describe('content generation responses', () => {
 
     await expect(applyContentGenerationResponses(db, responses)).rejects.toThrow(/changed/i)
     const [valid] = await db
-      .select({ generatedContent: schema.configVersions.generatedContent })
-      .from(schema.configVersions)
-      .where(eq(schema.configVersions.id, validVersionId))
+      .select({ generatedContent: schema.listingVersions.generatedContent })
+      .from(schema.listingVersions)
+      .where(eq(schema.listingVersions.id, validVersionId))
     expect(valid?.generatedContent).toBeNull()
   })
 })
@@ -411,24 +412,26 @@ describe('generate-content for mods', () => {
 
   async function seedMod(slug: string): Promise<string> {
     const [mod] = await db
-      .insert(schema.mods)
-      .values({ slug, pluginName: slug, title: slug, authorGithub: 'octocat' })
+      .insert(schema.listings)
+      .values({ kind: 'mod', slug, pluginName: slug, title: slug, authorGithub: 'octocat' })
       .returning()
     const [version] = await db
-      .insert(schema.modVersions)
+      .insert(schema.listingVersions)
       .values({
-        modId: mod?.id as string,
+        listingId: mod?.id as string,
+        kind: 'mod',
         versionNumber: 1,
         repoUrl: `https://github.com/octocat/${slug}`,
+        path: '',
         commitSha: COMMIT,
         footprint: { events: [], calls: [] },
         validatedWith: '2.1.0',
       })
       .returning()
     await db
-      .update(schema.mods)
+      .update(schema.listings)
       .set({ currentVersionId: version?.id as string })
-      .where(eq(schema.mods.id, mod?.id as string))
+      .where(eq(schema.listings.id, mod?.id as string))
     return version?.id as string
   }
 
@@ -510,9 +513,9 @@ describe('generate-content for mods', () => {
     expect(run.stdout).toEqual([])
     expect(run.stderr).toEqual(['[generate-content] applied 1 mod response(s)'])
     const [row] = await db
-      .select({ generatedContent: schema.modVersions.generatedContent })
-      .from(schema.modVersions)
-      .where(eq(schema.modVersions.id, versionId))
+      .select({ generatedContent: schema.listingVersions.generatedContent })
+      .from(schema.listingVersions)
+      .where(eq(schema.listingVersions.id, versionId))
     expect(row?.generatedContent).toEqual(MOD_CONTENT)
   })
 })

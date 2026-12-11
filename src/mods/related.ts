@@ -1,10 +1,9 @@
-import type { PgDatabase } from 'drizzle-orm/pg-core'
+import type { AppDb } from '@/db/types'
 import type { GalleryItem, GalleryModCard } from '@/gallery/gallery-items'
 import { getConfigsSharingTags } from '@/gallery/queries'
 import { getModsSharingTags } from './gallery-queries'
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
+type Db = AppDb
 
 /** How many mods, and how many status lines, a mod page links to under "More like this". */
 export const MOD_RELATED_LIMIT = 4

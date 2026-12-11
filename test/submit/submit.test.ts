@@ -16,8 +16,9 @@ async function seedConfigs(
 ) {
   for (let i = 0; i < count; i++) {
     const [config] = await db
-      .insert(schema.configs)
+      .insert(schema.listings)
       .values({
+        kind: 'status_line',
         slug: `seed-${authorId}-${i}-${Date.now()}-${Math.random()}`,
         authorId,
         status: 'draft',
@@ -25,9 +26,10 @@ async function seedConfigs(
       })
       .returning()
     const [version] = await db
-      .insert(schema.configVersions)
+      .insert(schema.listingVersions)
       .values({
-        configId: config!.id,
+        listingId: config!.id,
+        kind: 'status_line',
         versionNumber: 1,
         title: `Seeded Config ${i}`,
         description: 'seeded',
@@ -41,28 +43,30 @@ async function seedConfigs(
   }
 }
 
-// Seeds `count` render_jobs of the given status, all attached to one fresh config_version
-// (render_jobs has no uniqueness on config_version_id). Used to fill the global render queue.
+// Seeds `count` render_jobs of the given status, all attached to one fresh listing_version
+// (render_jobs has no uniqueness on version_id). Used to fill the global render queue.
 async function seedRenderJobs(
   db: ReturnType<typeof drizzle<typeof schema>>,
   authorId: string,
   count: number,
-  status: string,
+  status: schema.RenderJobStatus,
 ) {
   const cfgRows = await db
-    .insert(schema.configs)
+    .insert(schema.listings)
     .values({
+      kind: 'status_line',
       slug: `queue-seed-${authorId}-${Date.now()}-${Math.random()}`,
       authorId,
       status: 'draft',
     })
     .returning()
   const cfg = cfgRows[0]
-  if (!cfg) throw new Error('seedRenderJobs: insert configs returned no row')
+  if (!cfg) throw new Error('seedRenderJobs: insert listings returned no row')
   const verRows = await db
-    .insert(schema.configVersions)
+    .insert(schema.listingVersions)
     .values({
-      configId: cfg.id,
+      listingId: cfg.id,
+      kind: 'status_line',
       versionNumber: 1,
       title: 'Queue Seed Config',
       description: 'seeded',
@@ -72,10 +76,10 @@ async function seedRenderJobs(
     })
     .returning()
   const ver = verRows[0]
-  if (!ver) throw new Error('seedRenderJobs: insert configVersions returned no row')
+  if (!ver) throw new Error('seedRenderJobs: insert listingVersions returned no row')
   await insertSubmission(db, ver.id, authorId)
   for (let i = 0; i < count; i++) {
-    await db.insert(schema.renderJobs).values({ configVersionId: ver.id, status })
+    await db.insert(schema.renderJobs).values({ versionId: ver.id, status })
   }
 }
 
@@ -116,30 +120,34 @@ describe('submitConfig', () => {
   // tests (the default author 'u1' is shared). Deleting a config cascades to its versions, render
   // jobs, votes, and copies.
   beforeEach(async () => {
-    await db.delete(schema.configs)
+    await db.delete(schema.listings)
   })
 
   it('creates a draft config, a pending v1, and a queued render job', async () => {
     const res = await submitConfig(db, input)
     const cfgRows = await db
       .select()
-      .from(schema.configs)
-      .where(eq(schema.configs.id, res.configId))
+      .from(schema.listings)
+      .where(eq(schema.listings.id, res.configId))
     const cfg = cfgRows[0]
     expect(cfg?.status).toBe('draft')
     expect(cfg?.slug).toContain('my-line')
     const verRows = await db
       .select()
-      .from(schema.configVersions)
-      .where(eq(schema.configVersions.id, res.versionId))
+      .from(schema.listingVersions)
+      .where(eq(schema.listingVersions.id, res.versionId))
     const ver = verRows[0]
     expect(ver?.versionNumber).toBe(1)
-    expect(ver?.status).toBe('pending')
+    const [sub] = await db
+      .select()
+      .from(schema.submissions)
+      .where(eq(schema.submissions.id, res.versionId))
+    expect(sub?.status).toBe('pending')
     expect(ver?.contentSha256).toHaveLength(64)
     const jobs = await db
       .select()
       .from(schema.renderJobs)
-      .where(eq(schema.renderJobs.configVersionId, res.versionId))
+      .where(eq(schema.renderJobs.versionId, res.versionId))
     expect(jobs[0]?.status).toBe('queued')
   })
 
@@ -147,8 +155,8 @@ describe('submitConfig', () => {
     const res = await submitConfig(db, input)
     const verRows = await db
       .select()
-      .from(schema.configVersions)
-      .where(eq(schema.configVersions.id, res.versionId))
+      .from(schema.listingVersions)
+      .where(eq(schema.listingVersions.id, res.versionId))
     const ver = verRows[0]
     // Shiki wraps the code in <pre class="shiki ...">, with the source text escaped inside.
     expect(ver?.sourceHtml).toContain('<pre')
@@ -166,9 +174,9 @@ describe('submitConfig', () => {
     // Confirm no config row was inserted for this title
     const rows = await db
       .select()
-      .from(schema.configs)
-      .innerJoin(schema.configVersions, eq(schema.configVersions.configId, schema.configs.id))
-      .where(eq(schema.configVersions.title, 'Obfuscated Submission'))
+      .from(schema.listings)
+      .innerJoin(schema.listingVersions, eq(schema.listingVersions.listingId, schema.listings.id))
+      .where(eq(schema.listingVersions.title, 'Obfuscated Submission'))
     expect(rows).toHaveLength(0)
   })
 
@@ -185,8 +193,8 @@ describe('submitConfig', () => {
     })
     const [ver] = await db
       .select()
-      .from(schema.configVersions)
-      .where(eq(schema.configVersions.id, res.versionId))
+      .from(schema.listingVersions)
+      .where(eq(schema.listingVersions.id, res.versionId))
     expect(ver?.readsClaudeToken).toBe(true)
   })
 
@@ -194,8 +202,8 @@ describe('submitConfig', () => {
     const res = await submitConfig(db, input) // base input is a plain `echo hi`
     const [ver] = await db
       .select()
-      .from(schema.configVersions)
-      .where(eq(schema.configVersions.id, res.versionId))
+      .from(schema.listingVersions)
+      .where(eq(schema.listingVersions.id, res.versionId))
     expect(ver?.readsClaudeToken).toBe(false)
   })
 
@@ -208,16 +216,16 @@ describe('submitConfig', () => {
     })
     const [verA] = await db
       .select()
-      .from(schema.configVersions)
-      .where(eq(schema.configVersions.configId, a.configId))
+      .from(schema.listingVersions)
+      .where(eq(schema.listingVersions.listingId, a.configId))
     expect(verA?.license).toBe('MIT')
     expect(verA?.sourceUrl).toBe('https://github.com/example/repo/blob/abc123/statusline.sh')
 
     const b = await submitConfig(db, { ...input, title: 'Own work' })
     const [verB] = await db
       .select()
-      .from(schema.configVersions)
-      .where(eq(schema.configVersions.configId, b.configId))
+      .from(schema.listingVersions)
+      .where(eq(schema.listingVersions.listingId, b.configId))
     expect(verB?.license).toBeNull()
     expect(verB?.sourceUrl).toBeNull()
   })
@@ -225,8 +233,8 @@ describe('submitConfig', () => {
   it('gives each submission a unique slug', async () => {
     const a = await submitConfig(db, input)
     const b = await submitConfig(db, input)
-    const caRows = await db.select().from(schema.configs).where(eq(schema.configs.id, a.configId))
-    const cbRows = await db.select().from(schema.configs).where(eq(schema.configs.id, b.configId))
+    const caRows = await db.select().from(schema.listings).where(eq(schema.listings.id, a.configId))
+    const cbRows = await db.select().from(schema.listings).where(eq(schema.listings.id, b.configId))
     const ca = caRows[0]
     const cb = cbRows[0]
     expect(ca?.slug).not.toBe(cb?.slug)
@@ -291,9 +299,9 @@ describe('submitConfig', () => {
       // No config row should have been inserted for the rejected submission.
       const rows = await db
         .select()
-        .from(schema.configs)
-        .innerJoin(schema.configVersions, eq(schema.configVersions.configId, schema.configs.id))
-        .where(eq(schema.configVersions.title, 'Over Global Queue Cap'))
+        .from(schema.listings)
+        .innerJoin(schema.listingVersions, eq(schema.listingVersions.listingId, schema.listings.id))
+        .where(eq(schema.listingVersions.title, 'Over Global Queue Cap'))
       expect(rows).toHaveLength(0)
     })
 
@@ -329,7 +337,7 @@ describe('submitConfig', () => {
   describe('submitConfig network submissions', () => {
     beforeEach(async () => {
       await db.delete(schema.renderJobs)
-      await db.delete(schema.configs)
+      await db.delete(schema.listings)
     })
 
     it('stores networkHosts and creates a held render job', async () => {
@@ -343,13 +351,13 @@ describe('submitConfig', () => {
       })
       const [ver] = await db
         .select()
-        .from(schema.configVersions)
-        .where(eq(schema.configVersions.id, versionId))
+        .from(schema.listingVersions)
+        .where(eq(schema.listingVersions.id, versionId))
       expect(ver?.networkHosts).toEqual(['wttr.in'])
       const [job] = await db
         .select()
         .from(schema.renderJobs)
-        .where(eq(schema.renderJobs.configVersionId, versionId))
+        .where(eq(schema.renderJobs.versionId, versionId))
       expect(job?.status).toBe('held')
     })
 
@@ -364,13 +372,13 @@ describe('submitConfig', () => {
       })
       const [ver] = await db
         .select()
-        .from(schema.configVersions)
-        .where(eq(schema.configVersions.id, versionId))
+        .from(schema.listingVersions)
+        .where(eq(schema.listingVersions.id, versionId))
       expect(ver?.networkHosts).toEqual([])
       const [job] = await db
         .select()
         .from(schema.renderJobs)
-        .where(eq(schema.renderJobs.configVersionId, versionId))
+        .where(eq(schema.renderJobs.versionId, versionId))
       expect(job?.status).toBe('queued')
     })
 

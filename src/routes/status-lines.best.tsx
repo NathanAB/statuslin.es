@@ -11,7 +11,7 @@ import { siteUrl } from '@/lib/site'
 import { staticPageSocialMeta } from '@/og/meta'
 import { Stack } from '@/ui/layout'
 import { PageShell } from '@/ui/shell'
-import { Heading, Text, TextLink } from '@/ui/text'
+import { Heading, Text } from '@/ui/text'
 
 const PATH = '/status-lines/best'
 const DESCRIPTION =
@@ -60,13 +60,6 @@ function BestPage() {
             {rankedLines(page.items.length)} on statuslin.es
             {page.latestCopy ? ` as of ${page.latestCopy}` : ''}. Each preview is the script's real
             output.
-          </Text>
-          <Text muted>
-            Comparing tools?{' '}
-            <TextLink to="/compare/$pair" params={{ pair: 'ccstatusline-vs-claude-powerline' }}>
-              ccstatusline vs claude-powerline
-            </TextLink>
-            .
           </Text>
         </Stack>
         <RankedCardList items={page.items} surface="best" ranked />

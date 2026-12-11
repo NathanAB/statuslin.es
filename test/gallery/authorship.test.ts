@@ -41,9 +41,9 @@ async function seedUser(id: string) {
   })
 }
 
-async function seedConfig(slug: string, status: string) {
+async function seedConfig(slug: string, status: schema.ListingStatus) {
   const db = database.current as ReturnType<typeof drizzle<typeof schema>>
-  await db.insert(schema.configs).values({ slug, authorId: 'owner', status })
+  await db.insert(schema.listings).values({ kind: 'status_line', slug, authorId: 'owner', status })
 }
 
 beforeAll(async () => {

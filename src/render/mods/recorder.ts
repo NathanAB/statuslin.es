@@ -18,7 +18,6 @@ import { replayInSandbox } from './replay'
 import { feedScenario, feedStdin } from './scenario-feed'
 import { keystrokes, launchCommand, sessionEnv, setupCommand } from './session'
 import type { TerminalSetup } from './terminal'
-import { textWatch } from './text-watch'
 
 export interface ModUnderRender {
   source: ModSource
@@ -104,6 +103,19 @@ async function claudeCodeVersion(sandbox: RecordingSandbox, scenario: Scenario):
   )
   if (exitCode !== 0) throw new Error(`claude --version failed: ${stderr.trim()}`)
   return versionSchema.parse(stdout.trim().split(' ')[0])
+}
+
+/** Whether a stream of pty bytes has shown `text` yet, even when two chunks split it. */
+export function textWatch(text: string): (bytes: Uint8Array) => boolean {
+  const decoder = new TextDecoder()
+  let tail = ''
+  let seen = false
+  return (bytes) => {
+    if (seen) return true
+    tail = tail.slice(tail.length - (text.length - 1)) + decoder.decode(bytes, { stream: true })
+    seen = tail.includes(text)
+    return seen
+  }
 }
 
 export class PtyOutput {

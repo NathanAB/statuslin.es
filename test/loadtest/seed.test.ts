@@ -33,7 +33,7 @@ describe('seedLoadConfigs', () => {
     }
     // Varied counts and real events so all three sorts produce real orderings.
     expect(new Set(seeded.map((c) => c.copyCount)).size).toBeGreaterThan(1)
-    const copyEvents = await db.select().from(schema.copyEvents)
+    const copyEvents = await db.select().from(schema.listingCopyEvents)
     expect(copyEvents.length).toBeGreaterThan(0)
 
     // The varied copy counts must actually drive a non-degenerate `top` ordering.

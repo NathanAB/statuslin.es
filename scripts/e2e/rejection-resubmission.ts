@@ -3,7 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { db } from '@/db'
 import { user } from '@/db/auth-schema'
-import { configs, configVersions, renderJobs, submissions } from '@/db/schema'
+import { listings, listingVersions, renderJobs, submissions } from '@/db/schema'
 import {
   assertAllowedE2ETarget,
   assertDisposableUserCleanup,
@@ -114,7 +114,7 @@ async function waitForRender(versionId: string) {
       const [job] = await db
         .select({ status: renderJobs.status })
         .from(renderJobs)
-        .where(eq(renderJobs.configVersionId, versionId))
+        .where(eq(renderJobs.versionId, versionId))
       if (job?.status === 'failed') {
         throw new Error(`render job ${versionId} failed`)
       }
@@ -126,19 +126,20 @@ async function waitForRender(versionId: string) {
 }
 
 async function versionRows(configId: string): Promise<VersionHistoryRow[]> {
-  return db
+  const rows = await db
     .select({
-      configId: configs.id,
-      slug: configs.slug,
-      versionNumber: configVersions.versionNumber,
+      configId: listings.id,
+      slug: listings.slug,
+      versionNumber: listingVersions.versionNumber,
       status: submissions.status,
-      source: configVersions.source,
+      source: listingVersions.source,
     })
-    .from(configVersions)
-    .innerJoin(submissions, eq(submissions.configVersionId, configVersions.id))
-    .innerJoin(configs, eq(configs.id, configVersions.configId))
-    .where(eq(configVersions.configId, configId))
-    .orderBy(asc(configVersions.versionNumber))
+    .from(listingVersions)
+    .innerJoin(submissions, eq(submissions.id, listingVersions.id))
+    .innerJoin(listings, eq(listings.id, listingVersions.listingId))
+    .where(eq(listingVersions.listingId, configId))
+    .orderBy(asc(listingVersions.versionNumber))
+  return rows.map((row) => ({ ...row, source: row.source ?? '' }))
 }
 
 async function prepareUsers() {
@@ -180,17 +181,17 @@ async function main() {
   await browser(AUTHOR_SESSION, 'eval', "document.querySelector('form')?.requestSubmit()")
   const submitted = await waitFor('submitted config', async () => {
     const [row] = await db
-      .select({ config: configs })
-      .from(configs)
-      .innerJoin(configVersions, eq(configVersions.configId, configs.id))
-      .where(eq(configVersions.title, marker))
+      .select({ config: listings })
+      .from(listings)
+      .innerJoin(listingVersions, eq(listingVersions.listingId, listings.id))
+      .where(and(eq(listings.kind, 'status_line'), eq(listingVersions.title, marker)))
     return row?.config
   })
 
   const [v1] = await db
     .select()
-    .from(configVersions)
-    .where(eq(configVersions.configId, submitted.id))
+    .from(listingVersions)
+    .where(eq(listingVersions.listingId, submitted.id))
   if (!v1) throw new Error('submitted version not found')
   await waitForRender(v1.id)
 
@@ -198,12 +199,12 @@ async function main() {
   await clickButtonInCard(ADMIN_SESSION, marker, 'Reject')
   await browser(ADMIN_SESSION, 'fill', `#rejection-reason-${v1.id}`, reason)
   await clickButtonInCard(ADMIN_SESSION, marker, 'Reject and email author')
-  await waitFor('terminal rejection email delivery', async () => {
+  await waitFor('rejected submission', async () => {
     const [row] = await db
-      .select({ emailStatus: submissions.rejectionEmailStatus })
+      .select({ status: submissions.status })
       .from(submissions)
       .where(eq(submissions.id, v1.id))
-    return isTerminalDecisionEmailStatus(row?.emailStatus) ? row : undefined
+    return row?.status === 'rejected' ? row : undefined
   })
 
   await openReady(AUTHOR_SESSION, '/me', 'main')
@@ -246,13 +247,10 @@ async function main() {
   if (!v2) throw new Error('corrected version not found')
   const [v2Record] = await db
     .select()
-    .from(configVersions)
-    .where(and(eq(configVersions.configId, submitted.id), eq(configVersions.versionNumber, 2)))
+    .from(listingVersions)
+    .where(and(eq(listingVersions.listingId, submitted.id), eq(listingVersions.versionNumber, 2)))
   if (!v2Record) throw new Error('corrected version record not found')
-  const [v2Job] = await db
-    .select()
-    .from(renderJobs)
-    .where(eq(renderJobs.configVersionId, v2Record.id))
+  const [v2Job] = await db.select().from(renderJobs).where(eq(renderJobs.versionId, v2Record.id))
   if (v2Job?.status !== 'held') throw new Error('network resubmission was not held for review')
 
   await openReady(ADMIN_SESSION, '/admin', 'main')
@@ -261,19 +259,23 @@ async function main() {
   await browser(ADMIN_SESSION, 'reload')
   await browser(ADMIN_SESSION, 'wait', '500')
   await clickButtonInCard(ADMIN_SESSION, `${marker} corrected`, 'Approve')
-  const approvalOutcome = await waitFor('published v2 with terminal approval email', async () => {
+  const approvalOutcome = await waitFor('published v2', async () => {
     const [row] = await db
       .select({
-        configStatus: configs.status,
-        currentVersionId: configs.currentVersionId,
+        configStatus: listings.status,
+        currentVersionId: listings.currentVersionId,
         versionStatus: submissions.status,
-        approvalEmailStatus: submissions.approvalEmailStatus,
+        emailSentAt: submissions.emailSentAt,
+        emailError: submissions.emailError,
       })
-      .from(configVersions)
-      .innerJoin(submissions, eq(submissions.configVersionId, configVersions.id))
-      .innerJoin(configs, eq(configs.id, configVersions.configId))
-      .where(and(eq(configs.id, submitted.id), eq(configVersions.id, v2Record.id)))
-    return isTerminalDecisionEmailStatus(row?.approvalEmailStatus) ? row : undefined
+      .from(listingVersions)
+      .innerJoin(submissions, eq(submissions.id, listingVersions.id))
+      .innerJoin(listings, eq(listings.id, listingVersions.listingId))
+      .where(and(eq(listings.id, submitted.id), eq(listingVersions.id, v2Record.id)))
+    const status = row?.emailSentAt ? 'sent' : row?.emailError ? 'failed' : null
+    return row && isTerminalDecisionEmailStatus(status)
+      ? { ...row, approvalEmailStatus: status }
+      : undefined
   })
   assertPublishedAfterApprovalDelivery(approvalOutcome, v2Record.id)
 

@@ -1,17 +1,15 @@
 import { and, asc, eq } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
 import z from 'zod'
-import { configs, configVersions } from '@/db/schema'
+import { listings, listingVersions } from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { computeAllTags } from '@/lib/derived-tags'
 import { getPreviews } from '@/render/store'
 import { buildContentPrompt } from './prompt'
 import { buildTagsPrompt, parseSuggestedTags } from './tags'
 import { configPageCopySchema, readPageCopy } from './types'
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-export type ContentGenerationDb = PgDatabase<any, typeof import('@/db/schema')>
+export type ContentGenerationDb = AppDb
 
-/** 2: the page copy format (summary, howItWorks, goodToKnow, details). */
 export const CONTENT_GENERATION_SCHEMA_VERSION = 2 as const
 
 export interface ContentGenerationRequest {
@@ -39,31 +37,35 @@ export async function prepareContentGenerationRequest(
   slug: string,
 ): Promise<ContentGenerationRequest> {
   const [row] = await db
-    .select({ config: configs, version: configVersions })
-    .from(configs)
-    .innerJoin(configVersions, eq(configVersions.id, configs.currentVersionId))
-    .where(eq(configs.slug, slug))
+    .select({ config: listings, version: listingVersions })
+    .from(listings)
+    .innerJoin(listingVersions, eq(listingVersions.id, listings.currentVersionId))
+    .where(and(eq(listings.kind, 'status_line'), eq(listings.slug, slug)))
   if (!row) throw new Error(`no config found with slug "${slug}"`)
-
-  const previews = await getPreviews(db, row.version.contentSha256)
+  const { version } = row
+  const { source, interpreter, contentSha256 } = version
+  if (!source || !interpreter || !contentSha256) {
+    throw new Error(`no config found with slug "${slug}"`)
+  }
+  const previews = await getPreviews(db, contentSha256)
   return {
     schemaVersion: CONTENT_GENERATION_SCHEMA_VERSION,
     slug,
-    versionId: row.version.id,
-    contentSha256: row.version.contentSha256,
+    versionId: version.id,
+    contentSha256,
     contentPrompt: buildContentPrompt({
-      title: row.version.title,
-      description: row.version.description,
-      interpreter: row.version.interpreter,
-      source: row.version.source,
-      networkHosts: row.version.networkHosts ?? [],
-      readsClaudeToken: row.version.readsClaudeToken ?? false,
+      title: version.title,
+      description: version.description,
+      interpreter,
+      source,
+      networkHosts: version.networkHosts ?? [],
+      readsClaudeToken: version.readsClaudeToken ?? false,
       previews,
     }),
     tagsPrompt: buildTagsPrompt({
-      title: row.version.title,
-      description: row.version.description,
-      source: row.version.source,
+      title: version.title,
+      description: version.description,
+      source,
       previewLines: previews.map((preview) =>
         preview.segments.map((segment) => segment.text).join(''),
       ),
@@ -71,14 +73,13 @@ export async function prepareContentGenerationRequest(
   }
 }
 
-/** Published configs whose current version has no page copy in the current format. */
 export async function listPublishedSlugsMissingContent(db: ContentGenerationDb): Promise<string[]> {
   const rows = await db
-    .select({ slug: configs.slug, generatedContent: configVersions.generatedContent })
-    .from(configs)
-    .innerJoin(configVersions, eq(configVersions.id, configs.currentVersionId))
-    .where(eq(configs.status, 'published'))
-    .orderBy(asc(configs.createdAt))
+    .select({ slug: listings.slug, generatedContent: listingVersions.generatedContent })
+    .from(listings)
+    .innerJoin(listingVersions, eq(listingVersions.id, listings.currentVersionId))
+    .where(and(eq(listings.kind, 'status_line'), eq(listings.status, 'published')))
+    .orderBy(asc(listings.createdAt))
   return rows
     .filter((row) => readPageCopy(configPageCopySchema, row.generatedContent) === null)
     .map((row) => row.slug)
@@ -126,12 +127,12 @@ export async function applyContentGenerationResponses(
 
     for (const response of responses) {
       const [row] = await tx
-        .select({ config: configs, version: configVersions })
-        .from(configs)
-        .innerJoin(configVersions, eq(configVersions.id, configs.currentVersionId))
-        .where(eq(configs.slug, response.slug))
+        .select({ config: listings, version: listingVersions })
+        .from(listings)
+        .innerJoin(listingVersions, eq(listingVersions.id, listings.currentVersionId))
+        .where(and(eq(listings.kind, 'status_line'), eq(listings.slug, response.slug)))
       if (
-        !row ||
+        !row?.version.interpreter ||
         row.version.id !== response.versionId ||
         row.version.contentSha256 !== response.contentSha256
       ) {
@@ -153,22 +154,25 @@ export async function applyContentGenerationResponses(
 
     for (const item of prepared) {
       const [version] = await tx
-        .update(configVersions)
+        .update(listingVersions)
         .set({ generatedContent: item.response.generatedContent })
         .where(
           and(
-            eq(configVersions.id, item.response.versionId),
-            eq(configVersions.contentSha256, item.response.contentSha256),
+            eq(listingVersions.id, item.response.versionId),
+            eq(listingVersions.contentSha256, item.response.contentSha256),
           ),
         )
-        .returning({ id: configVersions.id })
+        .returning({ id: listingVersions.id })
       const [config] = await tx
-        .update(configs)
+        .update(listings)
         .set({ tags: item.tags, allTags: item.allTags })
         .where(
-          and(eq(configs.id, item.configId), eq(configs.currentVersionId, item.response.versionId)),
+          and(
+            eq(listings.id, item.configId),
+            eq(listings.currentVersionId, item.response.versionId),
+          ),
         )
-        .returning({ id: configs.id })
+        .returning({ id: listings.id })
       if (!version || !config) {
         throw new Error(`config "${item.response.slug}" changed while applying generated content`)
       }

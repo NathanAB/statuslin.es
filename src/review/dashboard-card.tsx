@@ -2,7 +2,6 @@ import { useRouter } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import { toast } from 'sonner'
 import { useMounted } from '@/lib/use-mounted'
-import { ApprovalDetails } from '@/review/dashboard-approval-details'
 import {
   type BadgeVariant,
   badgeFor,
@@ -194,7 +193,6 @@ export function SubmissionCard({
         {row.live ? <UpdateReview version={version} live={row.live} /> : null}
 
         <RejectionDetails version={version} slug={config.slug} showActions={showActions} />
-        <ApprovalDetails version={version} showActions={showActions} />
 
         <NetworkHostList hosts={version.networkHosts} />
 

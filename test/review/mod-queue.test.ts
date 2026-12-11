@@ -1,6 +1,6 @@
-import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import * as schema from '@/db/schema'
+import { legacyPreviewKey, previewImageUrl } from '@/lib/r2'
 import { approveVersion, rejectVersion } from '@/review/decide'
 import { getModReviewRows } from '@/review/mod-queue'
 import { insertPendingSubmission } from '@/submissions/record'
@@ -32,7 +32,7 @@ beforeAll(async () => {
   })
 })
 beforeEach(async () => {
-  await db.delete(schema.mods)
+  await db.delete(schema.listings)
 })
 afterAll(async () => {
   await close()
@@ -70,7 +70,7 @@ describe('getModReviewRows', () => {
       preview: SEEDED_PREVIEW.segments,
       desktop: {
         kind: 'shot',
-        src: `/admin/mod-previews/${versionId}/desktop.png`,
+        src: previewImageUrl(legacyPreviewKey('mod', versionId, 'shot')),
         width: 790,
         height: 52,
       },
@@ -94,20 +94,16 @@ describe('getModReviewRows', () => {
 
     const rows = await getModReviewRows(db)
 
-    expect(rows.map((r) => r.version.id)).toEqual([update, first])
+    expect(rows.map((r) => r.version.id)).toEqual([update])
     expect(rows[0]?.live).toMatchObject({ id: first, commitSha: sha('a') })
   })
 
-  it('keeps a decided mod listed until its email is delivered', async () => {
-    const { versionId } = await submitMod('meter')
-    await rejectVersion(db, versionId, 'admin', 'No')
+  it('excludes decided mods from the review queue', async () => {
+    const { versionId: rejectedId } = await submitMod('meter')
+    await rejectVersion(db, rejectedId, 'admin', 'No')
+    const { versionId: approvedId } = await submitMod('gauge', true, 'b')
+    await approveVersion(db, approvedId, 'admin', fakeGitHub())
 
-    expect((await getModReviewRows(db)).map((r) => r.version.status)).toEqual(['rejected'])
-
-    await db
-      .update(schema.submissions)
-      .set({ rejectionEmailStatus: 'sent' })
-      .where(eq(schema.submissions.id, versionId))
     expect(await getModReviewRows(db)).toEqual([])
   })
 

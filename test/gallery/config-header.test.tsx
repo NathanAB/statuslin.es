@@ -69,11 +69,8 @@ describe('ConfigHeader', () => {
       <ConfigHeader detail={{ ...DETAIL, license: 'MIT', sourceUrl: 'https://example.com/x' }} />,
     )
 
-    const dots = screen.getAllByText('·')
-    expect(dots.map((dot) => dot.parentElement?.textContent)).toEqual([
-      '·original source',
-      '·MIT license',
-    ])
+    expect(screen.queryByText('·')).toBeNull()
+    expect(screen.getByText('MIT license')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'original source' }).getAttribute('href')).toBe(
       'https://example.com/x',
     )

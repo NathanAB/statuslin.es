@@ -1,14 +1,8 @@
 import { and, desc, eq, inArray, or, type SQL, sql } from 'drizzle-orm'
-import type { PgColumn, PgDatabase } from 'drizzle-orm/pg-core'
+import type { PgColumn } from 'drizzle-orm/pg-core'
 import { type ConfigPageCopy, configPageCopySchema, readPageCopy } from '@/content/types'
-import {
-  configDesktopPreviews,
-  configs,
-  configVersions,
-  previews,
-  submissions,
-  user,
-} from '@/db/schema'
+import { listingPreviews, listings, listingVersions, submissions, user } from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { ALL_TAG_SLUGS } from '@/gallery/facets'
 import { compactSegments } from '@/render/compact-segments'
 import { getPreviews } from '@/render/store'
@@ -21,14 +15,8 @@ import {
   configDesktopPreviewJoin,
 } from './desktop-preview'
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
-/** Cards per gallery page. */
 export const PAGE_SIZE = 10
-/** Caps the rows one request loads: each kind is asked for `page * PAGE_SIZE` items. */
 export const MAX_GALLERY_PAGE = 100
-/** The scenario shown on a gallery card; falls back to the first available preview. */
 const CARD_SCENARIO = 'clean-main'
 
 export type GallerySort = 'new' | 'top' | 'trending'
@@ -42,15 +30,12 @@ export function coerceSort(value: unknown): GallerySort {
   return 'trending'
 }
 
-/** Narrow a URL `?tags=` CSV to known registry slugs, de-duped, in registry (display) order —
- * so the canonical `?tags=` string is stable regardless of the order they were typed/clicked. */
 export function coerceTags(value: unknown): string[] {
   if (typeof value !== 'string') return []
   const present = new Set(value.split(',').map((s) => s.trim()))
   return ALL_TAG_SLUGS.filter((slug) => present.has(slug))
 }
 
-/** Narrows a URL `?page=` value to a 1-based page number; anything invalid falls back to 1. */
 export function coercePage(value: unknown): number {
   const n =
     typeof value === 'string' ? Number(value) : typeof value === 'number' ? value : Number.NaN
@@ -58,7 +43,6 @@ export function coercePage(value: unknown): number {
   return Math.floor(n)
 }
 
-/** How many gallery pages `total` items fill; an empty gallery still has page 1. */
 export function galleryPageCount(total: number): number {
   return Math.max(1, Math.ceil(total / PAGE_SIZE))
 }
@@ -89,7 +73,6 @@ export interface GalleryCard {
   preview: AnsiSegment[] | null
   networkHosts: string[]
   readsClaudeToken: boolean
-  /** The config's full tag list (allTags) — drives the card badges. */
   tags: string[]
 }
 
@@ -101,48 +84,41 @@ export function hasAllTags(allTags: PgColumn, tags: string[]): SQL | undefined {
   return tags.length > 0 ? holdsTags(allTags, tags) : undefined
 }
 
-/** Matches a row that holds at least one of `tags`; undefined (no filter) for no tags. */
 export function hasAnyTag(allTags: PgColumn, tags: string[]): SQL | undefined {
   return or(...tags.map((tag) => holdsTags(allTags, [tag])))
 }
 
-/** How many of `tags` a row holds, to rank the most shared tags first. `tags` must not be empty. */
 export function sharedTagCount(allTags: PgColumn, tags: string[]): SQL<number> {
   const held = [...new Set(tags)].map((tag) => sql`(${holdsTags(allTags, [tag])})::int`)
   return sql<number>`(${sql.join(held, sql` + `)})`
 }
 
-/**
- * Fetch the card preview (the `clean-main` scenario, falling back to any one scenario) for a set of
- * script hashes in a single query, returning a sha → segments map. Replaces the per-card lookup
- * that made the gallery an N+1; selects only `segments` since that's all the card renders.
- */
 export async function selectCardPreviews(
-  db: Db,
+  db: AppDb,
   shas: string[],
 ): Promise<Map<string, AnsiSegment[]>> {
   const bySha = new Map<string, AnsiSegment[]>()
   if (shas.length === 0) return bySha
-  // Choose one row in Postgres; fetching every scenario returned about 7× unused preview data.
   const rows = await db
-    .selectDistinctOn([previews.scriptSha], {
-      scriptSha: previews.scriptSha,
-      segments: previews.segments,
+    .selectDistinctOn([listingPreviews.scriptSha], {
+      scriptSha: listingPreviews.scriptSha,
+      segments: listingPreviews.segments,
     })
-    .from(previews)
-    .where(inArray(previews.scriptSha, shas))
+    .from(listingPreviews)
+    .where(and(inArray(listingPreviews.scriptSha, shas), eq(listingPreviews.surface, 'terminal')))
     .orderBy(
-      previews.scriptSha,
-      desc(sql`${previews.scenarioKey} = ${CARD_SCENARIO}`),
-      previews.scenarioKey,
+      listingPreviews.scriptSha,
+      desc(sql`${listingPreviews.scenarioKey} = ${CARD_SCENARIO}`),
+      listingPreviews.scenarioKey,
     )
   for (const row of rows) {
-    bySha.set(row.scriptSha, compactSegments(row.segments as AnsiSegment[]))
+    if (row.scriptSha) {
+      bySha.set(row.scriptSha, compactSegments((row.segments ?? []) as AnsiSegment[]))
+    }
   }
   return bySha
 }
 
-/** The part of a rendered preview the browser needs. Raw stdout and the behavior trace stay on the server. */
 export type ClientSafePreview = Pick<RenderedPreview, 'scenarioKey' | 'segments'>
 
 export interface ConfigDetail {
@@ -155,45 +131,41 @@ export interface ConfigDetail {
   copyCount: number
   author: ConfigAuthor | null
   source: string
-  /** Pre-highlighted HTML of `source`, or null when not yet computed (read path highlights live). */
   sourceHtml: string | null
   contentSha256: string
   networkHosts: string[]
   readsClaudeToken: boolean
-  /** Generated page copy, or null when scripts/generate-content.ts hasn't written it in the current format. */
   generatedContent: ConfigPageCopy | null
   previews: ClientSafePreview[]
-  /** How it looks in Claude Desktop, or null until render:status-line-desktop records it. */
   desktop: ConfigDesktopPreview | null
-  /** SPDX license of third-party (seeded) source, e.g. 'MIT'. Null = submitter's own work (CC0 per terms). */
   license: string | null
-  /** Permanent link to the upstream source at the pinned revision (seeded configs only). */
   sourceUrl: string | null
-  /**
-   * ISO date (YYYY-MM-DD) this version was published — its submission's `reviewedAt`, falling back
-   * to the config's `createdAt`. A freshness signal for search/AI; pre-formatted to a string to
-   * dodge the Date-through-server-fn serialization gamble.
-   */
   updatedAt: string
 }
 
-export async function getConfigBySlug(db: Db, slug: string): Promise<ConfigDetail | null> {
+export async function getConfigBySlug(db: AppDb, slug: string): Promise<ConfigDetail | null> {
   const [row] = await db
     .select({
-      config: configs,
-      version: configVersions,
+      config: listings,
+      version: listingVersions,
       author: user,
       reviewedAt: submissions.reviewedAt,
       desktop: configDesktopPreviewColumns,
     })
-    .from(configs)
-    .innerJoin(configVersions, eq(configVersions.id, configs.currentVersionId))
-    .leftJoin(submissions, eq(submissions.configVersionId, configVersions.id))
-    .leftJoin(user, eq(user.id, configs.authorId))
-    .leftJoin(configDesktopPreviews, configDesktopPreviewJoin)
-    .where(and(eq(configs.slug, slug), eq(configs.status, 'published')))
+    .from(listings)
+    .innerJoin(listingVersions, eq(listingVersions.id, listings.currentVersionId))
+    .leftJoin(submissions, eq(submissions.id, listingVersions.id))
+    .leftJoin(user, eq(user.id, listings.authorId))
+    .leftJoin(listingPreviews, configDesktopPreviewJoin)
+    .where(
+      and(
+        eq(listings.kind, 'status_line'),
+        eq(listings.slug, slug),
+        eq(listings.status, 'published'),
+      ),
+    )
     .limit(1)
-  if (!row) return null
+  if (!row?.version.source || !row.version.contentSha256) return null
   const previews = await getPreviews(db, row.version.contentSha256)
   return {
     id: row.config.id,
@@ -227,6 +199,30 @@ export async function getConfigBySlug(db: Db, slug: string): Promise<ConfigDetai
   }
 }
 
+/** When the current version went live, falling back to first submit if `reviewedAt` is missing. */
+export const publishedAt = sql`coalesce(${submissions.reviewedAt}, ${listings.createdAt})`
+
+/** Published status line sitemap rows joined to their current version, newest first. */
+export async function getPublishedSlugsForSitemap(
+  db: AppDb,
+): Promise<Array<{ slug: string; updatedAt: Date }>> {
+  const rows = await db
+    .select({
+      slug: listings.slug,
+      createdAt: listings.createdAt,
+      reviewedAt: submissions.reviewedAt,
+    })
+    .from(listings)
+    .innerJoin(listingVersions, eq(listingVersions.id, listings.currentVersionId))
+    .leftJoin(submissions, eq(submissions.id, listingVersions.id))
+    .where(and(eq(listings.kind, 'status_line'), eq(listings.status, 'published')))
+    .orderBy(desc(publishedAt))
+  return rows.map((row) => ({
+    slug: row.slug,
+    updatedAt: row.reviewedAt ?? row.createdAt,
+  }))
+}
+
 export { coerceInterpreter } from './card-rows'
 export type { FacetStats } from './facet-queries'
 export {
@@ -239,8 +235,5 @@ export {
   primaryFacet,
   resolveLiveFacet,
 } from './facet-queries'
-export { getPublishedSlugsForSitemap } from './published-at'
-// Re-exported so @/gallery/queries stays the single import surface for gallery
-// queries (related.ts exists only to respect the 250-line file gate).
 export type { RelatedConfig } from './related'
 export { getConfigsSharingTags, getRelatedConfigs, RELATED_LIMIT } from './related'

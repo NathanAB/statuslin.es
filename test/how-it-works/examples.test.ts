@@ -35,13 +35,14 @@ async function addPublishedMod(slug: string, commitChar: string) {
 }
 
 async function addPreview(slug: string, scenarioKey: string, text: string) {
-  await db.insert(schema.previews).values({
+  await db.insert(schema.listingPreviews).values({
     scriptSha: slug.padEnd(64, '0'),
+    surface: 'terminal',
     scenarioKey,
     segments: [segment(text)],
     rawStdout: text,
     exitCode: 0,
-    timedOut: 0,
+    timedOut: false,
     trace: { networkAttempts: [], sensitiveReads: [], spawnedProcesses: [] },
   })
 }
@@ -49,7 +50,7 @@ async function addPreview(slug: string, scenarioKey: string, text: string) {
 beforeAll(async () => {
   ;({ db, close } = await openTestDb())
   const top = await addPublishedConfig(db, 'top-line')
-  await db.insert(schema.copyEvents).values({ configId: top, ipHash: 'one' })
+  await db.insert(schema.listingCopyEvents).values({ listingId: top, ipHash: 'one' })
   await addPreview('top-line', 'fresh-session', 'top new')
   await addPreview('top-line', 'clean-main', 'top clean')
   await addPublishedMod('first-mod', 'a')

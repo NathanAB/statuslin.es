@@ -82,50 +82,6 @@ export function listingBadgePath(kind: ListingKind, slug: string): string {
   return `/badge/${listingSegment(kind)}/${slug}.svg`
 }
 
-/** An unreviewed mod's page (ADR 0011): addressed by repository owner and plugin name, never a slug. */
-export const UNREVIEWED_MOD_ROUTE = '/mods/unreviewed/$owner/$pluginName'
-
-export function unreviewedModPath(owner: string, pluginName: string): string {
-  return UNREVIEWED_MOD_ROUTE.replace('$owner', () => owner).replace(
-    '$pluginName',
-    () => pluginName,
-  )
-}
-
-/** A mod version's Claude Desktop preview image. */
-export const MOD_DESKTOP_PREVIEW_ROUTE = '/mod-previews/$versionId/desktop.png'
-
-/** Names the render too, so a re-render is a new URL that no cache has seen. */
-/** A version's Desktop shot, or with `image` 'card' its card image, under the render that made it. */
-export function modDesktopPreviewPath(
-  versionId: string,
-  renderedAt: Date,
-  image: 'shot' | 'card' = 'shot',
-): string {
-  const path = `${MOD_DESKTOP_PREVIEW_ROUTE.replace('$versionId', () => versionId)}?r=${renderedAt.getTime()}`
-  return image === 'card' ? `${path}&image=card` : path
-}
-
-export const THEME_DESKTOP_PREVIEW_ROUTE = '/theme-previews/$themeId/desktop.png'
-
-/** A theme's whole-window shot, or with `image` 'card' its card image, under the render that made it. */
-export function themeDesktopPreviewPath(
-  themeId: string,
-  renderedAt: Date,
-  image: 'shot' | 'card' = 'shot',
-): string {
-  const path = `${THEME_DESKTOP_PREVIEW_ROUTE.replace('$themeId', () => themeId)}?r=${renderedAt.getTime()}`
-  return image === 'card' ? `${path}&image=card` : path
-}
-
-/** A status line version's Claude Desktop preview image. */
-export const CONFIG_DESKTOP_PREVIEW_ROUTE = '/config-previews/$versionId/desktop.png'
-
-/** A status line version's Desktop shot, under the recording that made it, as for mods. */
-export function configDesktopPreviewPath(versionId: string, renderedAt: Date): string {
-  return `${CONFIG_DESKTOP_PREVIEW_ROUTE.replace('$versionId', () => versionId)}?r=${renderedAt.getTime()}`
-}
-
 export const MARKETPLACE_PATH = '/marketplace.json'
 
 /** The reviewed mods as JSON with this site's facts (installs, reach), for tools and an installed mod. */
@@ -133,3 +89,19 @@ export const GALLERY_JSON_PATH = '/gallery.json'
 
 /** The full plain-markdown catalog that /llms.txt links (see llmstxt.org). */
 export const LLMS_FULL_PATH = '/llms-full.txt'
+
+/** Deterministic key used by migration 0054 and scripts/export-previews-to-r2.ts for legacy rows. */
+export function legacyPreviewKey(
+  kind: 'config' | 'mod' | 'theme',
+  id: string,
+  variant: 'shot' | 'card' = 'shot',
+): string {
+  return `previews/legacy/${kind}/${id}${variant === 'card' ? '-card' : ''}.png`
+}
+
+/** Public URL for a stored preview key. Uses R2_PUBLIC_URL when configured, else a site-relative path. */
+export function previewImageUrl(key: string): string {
+  const base =
+    typeof process !== 'undefined' ? process.env.R2_PUBLIC_URL?.replace(/\/+$/, '') : undefined
+  return base ? `${base}/${key}` : `/${key}`
+}

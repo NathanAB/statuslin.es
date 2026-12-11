@@ -1,15 +1,10 @@
 import { eq, getTableColumns } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
 import * as schema from '@/db/schema'
-import { REVIEW_STATE_COLUMNS, type ReviewState } from '@/submissions/review-state'
+import type { AppDb } from '@/db/types'
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof schema>
-
-/** The submission a status line version is reviewed as. Pending, as submit writes it, unless
- * `review` says otherwise, which also lands on the version's old review columns, as the app writes it. */
+/** Inserts a submission row for a listing version. Pending by default unless `review` overrides. */
 export async function insertSubmission(
-  db: Db,
+  db: AppDb,
   versionId: string,
   submittedBy: string,
   review: Partial<typeof schema.submissions.$inferInsert> = {},
@@ -17,48 +12,34 @@ export async function insertSubmission(
   await db.insert(schema.submissions).values({
     id: versionId,
     kind: 'status_line',
-    configVersionId: versionId,
     submittedBy,
     ...review,
   })
-  const state = Object.fromEntries(
-    REVIEW_STATE_COLUMNS.filter((column) => column in review).map((column) => [
-      column,
-      review[column],
-    ]),
-  )
-  if (Object.keys(state).length > 0) {
-    await db.update(schema.configVersions).set(state).where(eq(schema.configVersions.id, versionId))
-  }
 }
 
-/** Sets a status line version's review state on its submission and its old review columns, as the
- * app writes it. */
-export async function setReviewState(db: Db, versionId: string, state: ReviewState): Promise<void> {
+/** Updates a submission's review fields in place. */
+export async function setReviewState(
+  db: AppDb,
+  versionId: string,
+  state: Partial<typeof schema.submissions.$inferInsert>,
+): Promise<void> {
   await db.update(schema.submissions).set(state).where(eq(schema.submissions.id, versionId))
-  await db.update(schema.configVersions).set(state).where(eq(schema.configVersions.id, versionId))
 }
 
 const { submissions } = schema
 
-/** Config versions, each with its submission's review state, to filter and sort like a select. */
-export function selectVersionsWithReview(db: Db) {
+/** Listing versions, each joined with its submission's review state. */
+export function selectVersionsWithReview(db: AppDb) {
   return db
     .select({
-      ...getTableColumns(schema.configVersions),
+      ...getTableColumns(schema.listingVersions),
       status: submissions.status,
       reviewedBy: submissions.reviewedBy,
       reviewedAt: submissions.reviewedAt,
       rejectionReason: submissions.rejectionReason,
-      rejectionEmailStatus: submissions.rejectionEmailStatus,
-      rejectionEmailId: submissions.rejectionEmailId,
-      rejectionEmailError: submissions.rejectionEmailError,
-      rejectionEmailSentAt: submissions.rejectionEmailSentAt,
-      approvalEmailStatus: submissions.approvalEmailStatus,
-      approvalEmailId: submissions.approvalEmailId,
-      approvalEmailError: submissions.approvalEmailError,
-      approvalEmailSentAt: submissions.approvalEmailSentAt,
+      emailSentAt: submissions.emailSentAt,
+      emailError: submissions.emailError,
     })
-    .from(schema.configVersions)
-    .innerJoin(submissions, eq(submissions.configVersionId, schema.configVersions.id))
+    .from(schema.listingVersions)
+    .innerJoin(submissions, eq(submissions.id, schema.listingVersions.id))
 }

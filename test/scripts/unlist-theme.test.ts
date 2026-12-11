@@ -26,7 +26,7 @@ afterAll(async () => {
   await close()
 })
 beforeEach(async () => {
-  await db.delete(schema.mods)
+  await db.delete(schema.listings)
 })
 
 const REASON = 'only changes colours the theme scene never draws'
@@ -43,17 +43,17 @@ async function pack(status: schema.ModStatus = 'draft') {
 
 async function rendered(versionId: string): Promise<boolean> {
   const rows = await db
-    .select({ id: schema.modVersions.id })
-    .from(schema.modVersions)
+    .select({ id: schema.listingVersions.id })
+    .from(schema.listingVersions)
     .where(versionIsRendered)
   return rows.some((row) => row.id === versionId)
 }
 
 const reasons = () =>
   db
-    .select({ key: schema.modThemes.key, reason: schema.modThemes.unlistedReason })
-    .from(schema.modThemes)
-    .orderBy(schema.modThemes.key)
+    .select({ key: schema.themes.key, reason: schema.themes.unlistedReason })
+    .from(schema.themes)
+    .orderBy(schema.themes.key)
 
 describe('unlistTheme', () => {
   it("lets the rest of the plugin publish once the theme that can't be recorded is unlisted, keeping the reason", async () => {
@@ -96,9 +96,9 @@ describe('unlistTheme', () => {
     })
 
     const unlisted = await db
-      .select({ versionId: schema.modThemes.modVersionId })
-      .from(schema.modThemes)
-      .where(eq(schema.modThemes.unlistedReason, REASON))
+      .select({ versionId: schema.themes.listingVersionId })
+      .from(schema.themes)
+      .where(eq(schema.themes.unlistedReason, REASON))
     expect(unlisted).toEqual([{ versionId: newest }])
   })
 

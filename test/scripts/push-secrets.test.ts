@@ -144,6 +144,11 @@ describe('loadFlyItems', () => {
     'GITHUB_TOKEN=staging-github-token',
     'E2B_API_KEY=staging-e2b-key',
     'RESEND_API_KEY=staging-resend-key',
+    'R2_ACCOUNT_ID=staging-r2-account',
+    'R2_ACCESS_KEY_ID=staging-r2-access',
+    'R2_SECRET_ACCESS_KEY=staging-r2-secret',
+    'R2_BUCKET=staging-previews',
+    'R2_PUBLIC_URL=https://previews.staging.statuslin.es',
   ]
 
   /** A checkout with the real schema and dev defaults, a personal .env.local, and a staging file. */

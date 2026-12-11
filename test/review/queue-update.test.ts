@@ -30,7 +30,7 @@ afterAll(async () => {
 })
 
 beforeEach(async () => {
-  await db.delete(schema.configs)
+  await db.delete(schema.listings)
 })
 
 const live: SubmitInput = {

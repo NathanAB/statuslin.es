@@ -9,7 +9,7 @@ vi.mock('@posthog/react', () => ({
   usePostHog: () => ({ capture }),
 }))
 
-const { DesktopNote } = await import('@/gallery/desktop-note')
+const { DesktopNote } = await import('@/gallery/desktop-preview-block')
 
 afterEach(() => {
   capture.mockClear()

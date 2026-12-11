@@ -46,7 +46,7 @@ let FacetRoute: typeof import('@/routes/status-lines.$facet').Route
 
 async function addStatusLine(slug: string, allTags: string[], copyCount: number) {
   const id = await addPublishedConfig(db, slug, { allTags })
-  await db.update(schema.configs).set({ copyCount }).where(eq(schema.configs.id, id))
+  await db.update(schema.listings).set({ copyCount }).where(eq(schema.listings.id, id))
 }
 
 async function addPublishedMod(slug: string, allTags: string[], copyCount: number) {
@@ -57,7 +57,7 @@ async function addPublishedMod(slug: string, allTags: string[], copyCount: numbe
     repoUrl: `https://github.com/octocat/${slug}`,
   })
   await setCurrentVersion(db, modId, versionId)
-  await db.update(schema.mods).set({ allTags, copyCount }).where(eq(schema.mods.id, modId))
+  await db.update(schema.listings).set({ allTags, copyCount }).where(eq(schema.listings.id, modId))
 }
 
 beforeAll(async () => {

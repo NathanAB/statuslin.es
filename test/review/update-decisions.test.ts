@@ -15,12 +15,7 @@ import {
 } from '@/gallery/queries'
 import { configCardResponse } from '@/og/routes'
 import { FakeSandboxRunner } from '@/render/fake-runner'
-import {
-  approveAndEmailVersion,
-  approveVersion,
-  rejectAndEmailVersion,
-  retryRejectionEmail,
-} from '@/review/decide'
+import { approveAndEmailVersion, approveVersion, rejectAndEmailVersion } from '@/review/decide'
 import { getMySubmissionRows } from '@/review/my-submissions'
 import { getDashboardRows } from '@/review/queue'
 import { type SubmitInput, submitConfig } from '@/submit/submit'
@@ -80,7 +75,7 @@ afterAll(async () => {
 })
 
 beforeEach(async () => {
-  await db.delete(schema.configs)
+  await db.delete(schema.listings)
 })
 
 const live: SubmitInput = {
@@ -119,15 +114,18 @@ async function submitUpdate(slug: string, input: SubmitInput = update) {
 }
 
 const configRow = async (configId: string) =>
-  (await db.select().from(schema.configs).where(eq(schema.configs.id, configId)))[0]
+  (await db.select().from(schema.listings).where(eq(schema.listings.id, configId)))[0]
 const versionRow = async (versionId: string) =>
-  (await selectVersionsWithReview(db).where(eq(schema.configVersions.id, versionId)))[0]
+  (await selectVersionsWithReview(db).where(eq(schema.listingVersions.id, versionId)))[0]
 
 describe('approving an update', () => {
   it('switches every public read to the new version at the same slug', async () => {
     const v1 = await publish()
     await publish({ ...live, authorId: 'neighbour', title: 'Neighbour line' })
-    await db.update(schema.configs).set({ copyCount: 7 }).where(eq(schema.configs.id, v1.configId))
+    await db
+      .update(schema.listings)
+      .set({ copyCount: 7 })
+      .where(eq(schema.listings.id, v1.configId))
     const v2 = await submitUpdate(v1.slug)
 
     await approveVersion(db, v2.versionId, 'admin')
@@ -176,9 +174,9 @@ describe('approving an update', () => {
     await expect(approveVersion(db, v2.versionId, 'admin')).rejects.toMatchObject({ status: 409 })
 
     const [config] = await db
-      .select({ currentVersionId: schema.configs.currentVersionId })
-      .from(schema.configs)
-      .where(eq(schema.configs.id, v1.configId))
+      .select({ currentVersionId: schema.listings.currentVersionId })
+      .from(schema.listings)
+      .where(eq(schema.listings.id, v1.configId))
     expect(config?.currentVersionId).toBe(v1.versionId)
   })
 
@@ -233,7 +231,7 @@ describe('approving an update', () => {
     const v1 = await publish()
     const firstLive = (await configRow(v1.configId))?.currentVersionId
     await db
-      .update(schema.configVersions)
+      .update(schema.listingVersions)
       .set({
         generatedContent: {
           summary: 'A status line.',
@@ -242,7 +240,7 @@ describe('approving an update', () => {
           details: {},
         },
       })
-      .where(eq(schema.configVersions.id, firstLive!))
+      .where(eq(schema.listingVersions.id, firstLive!))
     expect(await listPublishedSlugsMissingContent(db)).not.toContain(v1.slug)
     const v2 = await submitUpdate(v1.slug)
 
@@ -322,19 +320,22 @@ describe('rejecting an update', () => {
     })
   })
 
-  it('lets the author submit a new update that retires the undelivered rejection', async () => {
+  it('lets the author submit a new update after a failed rejection email', async () => {
     const v1 = await publish()
     const v2 = await submitUpdate(v1.slug)
     const failed = vi.fn().mockRejectedValue(new Error('network'))
-    await rejectAndEmailVersion(db, v2.versionId, 'admin', 'Breaks on macOS', failed)
+    await expect(
+      rejectAndEmailVersion(db, v2.versionId, 'admin', 'Breaks on macOS', failed),
+    ).resolves.toEqual({ delivery: 'failed' })
 
     const v3 = await submitConfig(db, { ...update, title: 'Fixed line' }, { updateSlug: v1.slug })
 
     expect(v3.slug).toBe(v1.slug)
     expect(await versionRow(v3.versionId)).toMatchObject({ versionNumber: 3, status: 'pending' })
-    expect((await versionRow(v2.versionId))?.rejectionEmailStatus).toBe('superseded')
-    await expect(retryRejectionEmail(db, v2.versionId, sentEmail())).rejects.toMatchObject({
-      status: 409,
+    expect(await versionRow(v2.versionId)).toMatchObject({
+      status: 'rejected',
+      emailSentAt: null,
+      emailError: 'network',
     })
   })
 })

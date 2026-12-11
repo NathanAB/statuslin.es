@@ -77,8 +77,9 @@ afterAll(async () => {
 
 async function seedPublished(slug: string, allTags: string[]) {
   const [config] = await db
-    .insert(schema.configs)
+    .insert(schema.listings)
     .values({
+      kind: 'status_line',
       slug,
       authorId: 'facet-discovery-author',
       allTags,
@@ -87,22 +88,22 @@ async function seedPublished(slug: string, allTags: string[]) {
     })
     .returning()
   const [version] = await db
-    .insert(schema.configVersions)
+    .insert(schema.listingVersions)
     .values({
-      configId: config!.id,
+      listingId: config!.id,
+      kind: 'status_line',
       versionNumber: 1,
       title: slug,
       description: `${slug} description`,
       source: `echo ${slug}`,
       interpreter: 'bash',
       contentSha256: slug.padEnd(64, '0'),
-      status: 'approved',
     })
     .returning()
   await db
-    .update(schema.configs)
+    .update(schema.listings)
     .set({ currentVersionId: version!.id })
-    .where(eq(schema.configs.id, config!.id))
+    .where(eq(schema.listings.id, config!.id))
 }
 
 async function headFor(facet: string) {

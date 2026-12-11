@@ -27,7 +27,7 @@ afterAll(async () => {
   await close()
 })
 beforeEach(async () => {
-  await db.delete(schema.mods)
+  await db.delete(schema.listings)
 })
 
 const HOOKS = { events: ['ui.render{component=AbovePrompt}'], calls: [] }
@@ -55,9 +55,9 @@ async function plugin(
   })
   await setCurrentVersion(db, modId, versionId)
   await db
-    .update(schema.mods)
+    .update(schema.listings)
     .set({ allTags: ['ui'] })
-    .where(eq(schema.mods.id, modId))
+    .where(eq(schema.listings.id, modId))
   for (let i = 0; i < themes; i++) await addTheme(db, versionId, { key: `t${i}` })
 }
 

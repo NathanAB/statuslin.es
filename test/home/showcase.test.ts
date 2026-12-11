@@ -28,17 +28,18 @@ async function addPublishedMod(slug: string, commitChar: string) {
 beforeAll(async () => {
   ;({ db, close } = await openTestDb())
   const top = await addPublishedConfig(db, 'top-line', { source: SOURCE })
-  await db.insert(schema.copyEvents).values({ configId: top, ipHash: 'one' })
+  await db.insert(schema.listingCopyEvents).values({ listingId: top, ipHash: 'one' })
   await addPublishedConfig(db, 'second-line')
-  await db.insert(schema.previews).values({
+  await db.insert(schema.listingPreviews).values({
     scriptSha: 'top-line'.padEnd(64, '0'),
+    surface: 'terminal',
     scenarioKey: 'clean-main',
     segments: [
       { text: 'top clean', fg: null, bg: null, bold: false, italic: false, underline: false },
     ],
     rawStdout: 'top clean',
     exitCode: 0,
-    timedOut: 0,
+    timedOut: false,
     trace: { networkAttempts: [], sensitiveReads: [], spawnedProcesses: [] },
   })
   await addPublishedMod('first-mod', 'a')

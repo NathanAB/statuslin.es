@@ -53,11 +53,11 @@ describe('static page social metadata', () => {
     expect(head?.meta).toEqual(
       expect.arrayContaining([
         { property: 'og:url', content: 'https://statuslin.es/submit' },
-        { property: 'og:title', content: 'Submit a mod' },
+        { property: 'og:title', content: 'Submit a status line or mod' },
         {
           property: 'og:description',
           content:
-            'Share a Claude Code mod or status line. We review every submission before it goes live.',
+            'Share a Claude Code status line or mod. We render real previews in a sandbox and review every submission before it goes live.',
         },
       ]),
     )

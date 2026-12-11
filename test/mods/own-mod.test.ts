@@ -15,7 +15,7 @@ beforeAll(async () => {
   }
 })
 beforeEach(async () => {
-  await db.delete(schema.mods)
+  await db.delete(schema.listings)
 })
 afterAll(async () => {
   await close()

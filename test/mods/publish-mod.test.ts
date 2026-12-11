@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import * as schema from '@/db/schema'
+import { legacyPreviewKey, previewImageUrl } from '@/lib/r2'
 import { insertPendingSubmission } from '@/submissions/record'
 import { runPublish } from '../../scripts/publish-mod'
 import {
@@ -14,7 +15,6 @@ import {
   modState,
   openTestDb,
   REPO_URL,
-  SEEDED_DESKTOP_SHOT,
   SEEDED_THEME_PREVIEW,
   setCurrentVersion,
   sha,
@@ -28,7 +28,7 @@ beforeAll(async () => {
   ;({ db, close } = await openTestDb())
 })
 beforeEach(async () => {
-  await db.delete(schema.mods)
+  await db.delete(schema.listings)
 })
 afterAll(async () => {
   await close()
@@ -52,9 +52,9 @@ async function publish(args: string[], github: FakeGitHub = fakeGitHub()) {
 
 async function description(slug: string): Promise<string | undefined> {
   const [mod] = await db
-    .select({ description: schema.mods.description })
-    .from(schema.mods)
-    .where(eq(schema.mods.slug, slug))
+    .select({ description: schema.listings.description })
+    .from(schema.listings)
+    .where(eq(schema.listings.slug, slug))
   return mod?.description
 }
 
@@ -127,9 +127,9 @@ describe('publish confirmation', () => {
   it("replaces the description with the new version's plugin.json, which the dry run prints", async () => {
     const { modId } = await publishedMod({})
     await db
-      .update(schema.mods)
+      .update(schema.listings)
       .set({ description: 'Seven scenes.' })
-      .where(eq(schema.mods.id, modId))
+      .where(eq(schema.listings.id, modId))
     await addVersion(db, modId, { commitSha: sha('b'), versionNumber: 2 })
     const github = fakeGitHub({ pluginDescription: 'Eight scenes.' })
 
@@ -146,9 +146,9 @@ describe('publish confirmation', () => {
   it('refuses a version whose plugin.json GitHub cannot serve, and keeps the description', async () => {
     const { modId, currentId } = await publishedMod({})
     await db
-      .update(schema.mods)
+      .update(schema.listings)
       .set({ description: 'Seven scenes.' })
-      .where(eq(schema.mods.id, modId))
+      .where(eq(schema.listings.id, modId))
     await addVersion(db, modId, { commitSha: sha('b'), versionNumber: 2 })
 
     const { exitCode, output } = await publish(
@@ -168,9 +168,9 @@ describe('publish confirmation', () => {
   it('derives the network tag from the re-pinned version, keeping the curated tags', async () => {
     const { modId } = await publishedMod({})
     await db
-      .update(schema.mods)
+      .update(schema.listings)
       .set({ tags: ['minimal'], allTags: ['minimal'] })
-      .where(eq(schema.mods.id, modId))
+      .where(eq(schema.listings.id, modId))
     await addVersion(db, modId, {
       commitSha: sha('b'),
       versionNumber: 2,
@@ -180,7 +180,7 @@ describe('publish confirmation', () => {
     const { exitCode } = await publish(['meter', sha('b'), '--apply', '--confirm=meter'])
 
     expect(exitCode).toBe(0)
-    const [mod] = await db.select().from(schema.mods).where(eq(schema.mods.id, modId))
+    const [mod] = await db.select().from(schema.listings).where(eq(schema.listings.id, modId))
     expect(mod?.allTags).toEqual(['minimal', 'network-access'])
   })
 })
@@ -205,9 +205,9 @@ describe('the README beside the previews', () => {
       `END UNTRUSTED ${marker}`,
     ])
     expect(lines).toContain('  meter')
-    expect(pngsWritten).toHaveLength(1)
-    expect(pngsWritten[0]?.png).toEqual(SEEDED_DESKTOP_SHOT.png)
-    expect(lines).toContain(`Claude Desktop shot: /tmp/review/${pngsWritten[0]?.fileName}`)
+    expect(lines).toContain(
+      `Claude Desktop shot: ${previewImageUrl(legacyPreviewKey('mod', versionId, 'shot'))}`,
+    )
     const verdict = lines.findIndex((line) => line.startsWith('dry run'))
     expect(begin).toBeGreaterThan(-1)
     expect(begin).toBeLessThan(verdict)
@@ -356,23 +356,6 @@ describe('first publish of an imported draft', () => {
     })
   })
 
-  // Publishing is the review (ADR 0014): a later unpublish must not bring the unreviewed page back.
-  it('clears the unreviewed page the operator showed for the draft', async () => {
-    const { modId } = await importedDraft()
-    await db
-      .update(schema.mods)
-      .set({ unreviewedPageAt: new Date('2026-11-24T00:00:00Z') })
-      .where(eq(schema.mods.id, modId))
-
-    await publish(['meter', sha('a'), '--apply', '--confirm=meter'])
-
-    const [mod] = await db
-      .select({ unreviewedPageAt: schema.mods.unreviewedPageAt })
-      .from(schema.mods)
-      .where(eq(schema.mods.id, modId))
-    expect(mod).toEqual({ unreviewedPageAt: null })
-  })
-
   it('treats a draft pointing at an older version as a first publish of the target', async () => {
     const { modId } = await importedDraft()
     const nextId = await addVersion(db, modId, {
@@ -406,7 +389,10 @@ describe('first publish of an imported draft', () => {
     const { modId, versionId } = await importedDraft()
     await addVersion(db, modId, { commitSha: sha('b'), versionNumber: 2 })
     const publishMeanwhile = async () => {
-      await db.update(schema.mods).set({ status: 'published' }).where(eq(schema.mods.id, modId))
+      await db
+        .update(schema.listings)
+        .set({ status: 'published' })
+        .where(eq(schema.listings.id, modId))
     }
 
     const { exitCode, output } = await publish(
@@ -555,7 +541,13 @@ describe('publish refusals', () => {
     const { versionId } = await draftMod('theme-examples')
     await addDesktopTheme(db, versionId, { key: 'night-reef' })
     const honu = await addDesktopTheme(db, versionId, { key: 'honu-lagoon', rendered: false })
-    await db.insert(schema.modThemePreviews).values({ themeId: honu, ...SEEDED_THEME_PREVIEW })
+    await db
+      .update(schema.themes)
+      .set({
+        terminalSegments: SEEDED_THEME_PREVIEW.segments,
+        claudeCodeVersion: SEEDED_THEME_PREVIEW.claudeCodeVersion,
+      })
+      .where(eq(schema.themes.id, honu))
 
     const { exitCode, output } = await publish([
       'theme-examples',
@@ -824,7 +816,7 @@ describe('publish source', () => {
 it('leaves a mod removed when a delist lands between the checks and the write', async () => {
   const { modId } = await draftMod()
   const delistMeanwhile = async () => {
-    await db.update(schema.mods).set({ status: 'removed' }).where(eq(schema.mods.id, modId))
+    await db.update(schema.listings).set({ status: 'removed' }).where(eq(schema.listings.id, modId))
   }
 
   const { exitCode, output } = await publish(

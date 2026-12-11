@@ -1,17 +1,15 @@
 import { and, desc, eq } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
-import { configs, configVersions, renderJobs, submissions } from '@/db/schema'
+import { listings, listingVersions, renderJobs, submissions } from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { isUniqueViolation } from '@/db/unique-violation'
 import { HttpError } from '@/lib/http'
 import type { Interpreter } from '@/render/types'
-import { insertPendingSubmission, supersedeRejectionEmail } from '@/submissions/record'
+import { insertPendingSubmission } from '@/submissions/record'
 import type { SubmitResult } from './submit'
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
 type ResubmissionTarget = {
-  config: typeof configs.$inferSelect
-  version: typeof configVersions.$inferSelect
+  config: typeof listings.$inferSelect
+  version: typeof listingVersions.$inferSelect
   submission: typeof submissions.$inferSelect
 }
 
@@ -57,17 +55,23 @@ function assertResubmissionTarget(
 }
 
 export async function getResubmissionDraft(
-  database: Db,
+  database: AppDb,
   slug: string,
   authorId: string,
 ): Promise<ResubmissionDraft> {
   const [row] = await database
-    .select({ config: configs, version: configVersions, status: submissions.status })
-    .from(configs)
-    .innerJoin(configVersions, eq(configVersions.configId, configs.id))
-    .innerJoin(submissions, eq(submissions.configVersionId, configVersions.id))
-    .where(and(eq(configs.slug, slug), eq(configs.authorId, authorId)))
-    .orderBy(desc(configVersions.versionNumber))
+    .select({ config: listings, version: listingVersions, status: submissions.status })
+    .from(listings)
+    .innerJoin(listingVersions, eq(listingVersions.listingId, listings.id))
+    .innerJoin(submissions, eq(submissions.id, listingVersions.id))
+    .where(
+      and(
+        eq(listings.kind, 'status_line'),
+        eq(listings.slug, slug),
+        eq(listings.authorId, authorId),
+      ),
+    )
+    .orderBy(desc(listingVersions.versionNumber))
     .limit(1)
   if (!row) throw new HttpError(404, 'rejected submission not found')
   if (row.config.status !== 'draft' || row.config.currentVersionId !== null) {
@@ -82,38 +86,38 @@ export async function getResubmissionDraft(
     slug: row.config.slug,
     title: row.version.title,
     description: row.version.description,
-    interpreter: row.version.interpreter,
-    source: row.version.source,
+    interpreter: row.version.interpreter ?? 'bash',
+    source: row.version.source ?? '',
     networkHosts: row.version.networkHosts ?? [],
   }
 }
 
 export async function createResubmissionVersion(
-  database: Db,
+  database: AppDb,
   rejectedVersionId: string,
   input: PreparedVersion,
 ): Promise<SubmitResult> {
   try {
     return await database.transaction(async (tx) => {
       const [target] = await tx
-        .select({ config: configs, version: configVersions, submission: submissions })
-        .from(configVersions)
-        .innerJoin(configs, eq(configs.id, configVersions.configId))
-        .innerJoin(submissions, eq(submissions.configVersionId, configVersions.id))
-        .where(eq(configVersions.id, rejectedVersionId))
+        .select({ config: listings, version: listingVersions, submission: submissions })
+        .from(listingVersions)
+        .innerJoin(listings, eq(listings.id, listingVersions.listingId))
+        .innerJoin(submissions, eq(submissions.id, listingVersions.id))
+        .where(and(eq(listingVersions.id, rejectedVersionId), eq(listings.kind, 'status_line')))
       if (!target) throw new HttpError(409, 'rejected version not found')
       const [latest] = await tx
-        .select({ id: configVersions.id })
-        .from(configVersions)
-        .where(eq(configVersions.configId, target.config.id))
-        .orderBy(desc(configVersions.versionNumber))
+        .select({ id: listingVersions.id })
+        .from(listingVersions)
+        .where(eq(listingVersions.listingId, target.config.id))
+        .orderBy(desc(listingVersions.versionNumber))
         .limit(1)
       assertResubmissionTarget(target, latest?.id, input.authorId)
-      await supersedeRejectionEmail(tx, target.submission)
       const [version] = await tx
-        .insert(configVersions)
+        .insert(listingVersions)
         .values({
-          configId: target.config.id,
+          listingId: target.config.id,
+          kind: 'status_line',
           versionNumber: target.version.versionNumber + 1,
           title: input.title,
           description: input.description,
@@ -127,14 +131,14 @@ export async function createResubmissionVersion(
           sourceUrl: input.sourceUrl,
         })
         .returning()
-      if (!version) throw new Error('insert configVersions returned no row')
+      if (!version) throw new Error('insert listingVersions returned no row')
       await insertPendingSubmission(tx, {
         kind: 'status_line',
         versionId: version.id,
         submittedBy: input.authorId,
       })
       await tx.insert(renderJobs).values({
-        configVersionId: version.id,
+        versionId: version.id,
         status: input.networkHosts.length > 0 ? 'held' : 'queued',
       })
       return {

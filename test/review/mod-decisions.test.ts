@@ -35,7 +35,7 @@ beforeAll(async () => {
   })
 })
 beforeEach(async () => {
-  await db.delete(schema.mods)
+  await db.delete(schema.listings)
 })
 afterAll(async () => {
   await close()
@@ -113,16 +113,16 @@ describe('approving a mod', () => {
 
     await approveVersion(db, update, 'admin', fakeGitHub({ pluginDescription: 'Eight scenes.' }))
 
-    const [mod] = await db.select().from(schema.mods).where(eq(schema.mods.id, modId))
+    const [mod] = await db.select().from(schema.listings).where(eq(schema.listings.id, modId))
     expect(mod?.description).toBe('Eight scenes.')
   })
 
   it('derives the network tag from the approved version, keeping the curated tags', async () => {
     const { modId, versionId: first } = await submitMod()
     await db
-      .update(schema.mods)
+      .update(schema.listings)
       .set({ tags: ['minimal'] })
-      .where(eq(schema.mods.id, modId))
+      .where(eq(schema.listings.id, modId))
     await approveVersion(db, first, 'admin', fakeGitHub())
     const update = await addVersion(db, modId, {
       commitSha: sha('b'),
@@ -133,7 +133,7 @@ describe('approving a mod', () => {
 
     await approveVersion(db, update, 'admin', fakeGitHub())
 
-    const [mod] = await db.select().from(schema.mods).where(eq(schema.mods.id, modId))
+    const [mod] = await db.select().from(schema.listings).where(eq(schema.listings.id, modId))
     expect(mod?.allTags).toEqual(['minimal', 'network-access'])
   })
 
@@ -141,9 +141,9 @@ describe('approving a mod', () => {
     const { modId, versionId: first } = await submitMod()
     const newer = await addVersion(db, modId, { commitSha: sha('c'), versionNumber: 2 })
     await db
-      .update(schema.mods)
+      .update(schema.listings)
       .set({ status: 'published', currentVersionId: newer })
-      .where(eq(schema.mods.id, modId))
+      .where(eq(schema.listings.id, modId))
 
     await expect(approveVersion(db, first, 'admin', fakeGitHub())).rejects.toMatchObject({
       status: 409,
@@ -213,7 +213,7 @@ describe('approving a mod', () => {
 
   it('refuses a delisted mod', async () => {
     const { modId, versionId } = await submitMod()
-    await db.update(schema.mods).set({ status: 'removed' }).where(eq(schema.mods.id, modId))
+    await db.update(schema.listings).set({ status: 'removed' }).where(eq(schema.listings.id, modId))
 
     await expect(approveVersion(db, versionId, 'admin', fakeGitHub())).rejects.toMatchObject({
       status: 409,
@@ -225,7 +225,10 @@ describe('approving a mod', () => {
     const { modId, versionId } = await submitMod()
     const github = fakeGitHub({
       meanwhile: async () => {
-        await db.update(schema.mods).set({ status: 'published' }).where(eq(schema.mods.id, modId))
+        await db
+          .update(schema.listings)
+          .set({ status: 'published' })
+          .where(eq(schema.listings.id, modId))
       },
     })
 
@@ -256,7 +259,10 @@ describe('naming a submitted mod at approval', () => {
   /** A submitted draft as submit leaves it: a provisional slug, named for its plugin on approval. */
   async function provisional(path = '') {
     const modId = await addMod(db, 'meter-3f9a2c', 'draft')
-    await db.update(schema.mods).set({ pluginName: 'meter' }).where(eq(schema.mods.id, modId))
+    await db
+      .update(schema.listings)
+      .set({ pluginName: 'meter' })
+      .where(eq(schema.listings.id, modId))
     const versionId = await addVersion(db, modId, { commitSha: sha('a'), versionNumber: 1, path })
     await setCurrentVersion(db, modId, versionId)
     await insertPendingSubmission(db, { kind: 'mod', versionId, submittedBy: 'submitter' })
@@ -306,11 +312,13 @@ describe('rejecting a mod', () => {
       rejectAndEmailVersion(db, versionId, 'admin', 'Draws over the prompt', send),
     ).resolves.toEqual({ delivery: 'sent' })
 
-    expect(await submissionOf(versionId)).toMatchObject({
+    const submission = await submissionOf(versionId)
+    expect(submission).toMatchObject({
       status: 'rejected',
       rejectionReason: 'Draws over the prompt',
-      rejectionEmailStatus: 'sent',
+      emailError: null,
     })
+    expect(submission?.emailSentAt).toBeInstanceOf(Date)
     expect(await modState(db, 'meter')).toMatchObject({ status: 'draft' })
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({

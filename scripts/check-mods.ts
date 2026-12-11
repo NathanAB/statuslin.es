@@ -1,9 +1,9 @@
-import { asc, eq } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
+import { and, asc, eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { isPooledUrl } from '@/db/is-pooled'
 import * as schema from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { requireEnv } from '@/lib/env'
 import { createGitHub, type GitHub } from '@/mods/github'
 import { terminalLine } from '@/mods/terminal-line'
@@ -26,11 +26,8 @@ import { terminalLine } from '@/mods/terminal-line'
  * delist-mod.ts. Exit code 0 when every commit is fetchable, 1 otherwise.
  */
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
 export interface CheckDeps {
-  db: Db
+  db: AppDb
   github: GitHub
   log: (line: string) => void
 }
@@ -40,17 +37,21 @@ export async function runCheck(deps: CheckDeps): Promise<number> {
   const log = (line: string) => deps.log(terminalLine(line))
   const pins = await db
     .select({
-      slug: schema.mods.slug,
-      repoUrl: schema.modVersions.repoUrl,
-      commitSha: schema.modVersions.commitSha,
+      slug: schema.listings.slug,
+      repoUrl: schema.listingVersions.repoUrl,
+      commitSha: schema.listingVersions.commitSha,
     })
-    .from(schema.mods)
-    .innerJoin(schema.modVersions, eq(schema.modVersions.id, schema.mods.currentVersionId))
-    .where(eq(schema.mods.status, 'published'))
-    .orderBy(asc(schema.mods.slug))
+    .from(schema.listings)
+    .innerJoin(
+      schema.listingVersions,
+      eq(schema.listingVersions.id, schema.listings.currentVersionId),
+    )
+    .where(and(eq(schema.listings.kind, 'mod'), eq(schema.listings.status, 'published')))
+    .orderBy(asc(schema.listings.slug))
 
   const unfetchable: typeof pins = []
   for (const pin of pins) {
+    if (!pin.repoUrl || !pin.commitSha) continue
     if (!(await github.commitIsFetchable(pin.repoUrl, pin.commitSha))) unfetchable.push(pin)
   }
 
@@ -66,7 +67,7 @@ export async function runCheck(deps: CheckDeps): Promise<number> {
 async function main(): Promise<number> {
   const url = requireEnv('DATABASE_URL')
   const client = postgres(url, isPooledUrl(url) ? { prepare: false } : {})
-  const db = drizzle({ client, schema }) as unknown as Db
+  const db = drizzle({ client, schema }) as unknown as AppDb
   try {
     return await runCheck({ db, github: createGitHub(), log: (line) => console.log(line) })
   } finally {

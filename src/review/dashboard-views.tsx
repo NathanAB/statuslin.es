@@ -32,10 +32,6 @@ export function DashboardView({ data }: { data: DashboardData }) {
   }
 
   const { rows, mods, curated, user } = data
-  const reviewRows = rows.filter((row) => row.version.status === 'pending')
-  const contactRows = rows.filter((row) => row.version.status !== 'pending')
-  const reviewMods = mods.filter((row) => row.version.status === 'pending')
-  const contactMods = mods.filter((row) => row.version.status !== 'pending')
   return (
     <PageShell user={user}>
       <Stack gap={6}>
@@ -46,20 +42,20 @@ export function DashboardView({ data }: { data: DashboardData }) {
           </Text>
         ) : (
           <>
-            {reviewRows.length > 0 ? (
+            {rows.length > 0 ? (
               <>
-                <StatusSummary rows={reviewRows} />
+                <StatusSummary rows={rows} />
                 <Stack gap={4}>
-                  {reviewRows.map((row) => (
+                  {rows.map((row) => (
                     <SubmissionCard key={row.version.id} row={row} />
                   ))}
                 </Stack>
               </>
             ) : null}
-            {reviewMods.length > 0 ? (
+            {mods.length > 0 ? (
               <Stack gap={4}>
                 <Heading level={2}>Mods</Heading>
-                {reviewMods.map((row) => (
+                {mods.map((row) => (
                   <ModReviewCard key={row.version.id} row={row} />
                 ))}
               </Stack>
@@ -78,22 +74,6 @@ export function DashboardView({ data }: { data: DashboardData }) {
                 ))}
               </Stack>
             ) : null}
-            {contactRows.length > 0 || contactMods.length > 0 ? (
-              <Stack gap={4}>
-                <Stack gap={1}>
-                  <Heading level={2}>Contact needed</Heading>
-                  <Text muted size="sm">
-                    Approved or rejected submissions whose author email has not been delivered.
-                  </Text>
-                </Stack>
-                {contactRows.map((row) => (
-                  <SubmissionCard key={row.version.id} row={row} />
-                ))}
-                {contactMods.map((row) => (
-                  <ModReviewCard key={row.version.id} row={row} />
-                ))}
-              </Stack>
-            ) : null}
           </>
         )}
       </Stack>
@@ -101,7 +81,6 @@ export function DashboardView({ data }: { data: DashboardData }) {
   )
 }
 
-/** The signed-in author's own submissions — same cards as the admin view, read-only (no actions). */
 export function MySubmissionsView({
   rows,
   mods,

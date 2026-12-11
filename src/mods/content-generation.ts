@@ -1,22 +1,24 @@
 import { and, asc, eq, exists, inArray, not, type SQL, sql } from 'drizzle-orm'
-import { alias, type PgDatabase } from 'drizzle-orm/pg-core'
+import { alias } from 'drizzle-orm/pg-core'
 import z from 'zod'
 import { modPageCopySchema, readPageCopy } from '@/content/types'
-import { modDesktopPreviews, modPreviews, mods, modVersions, submissions } from '@/db/schema'
+import { listings, listingVersions, submissions } from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { TAG_VOCABULARY } from '@/gallery/facets'
 import { buildModContentPrompt, buildModTagsPrompt } from './content-prompt'
 import { describeModFootprint } from './footprint'
 import { footprintFacts } from './footprint-facts'
 import { modAllTags } from './publish'
-import { desktopPreviewJoin, terminalPreviewJoin, versionIsThemeOnly } from './queries'
+import {
+  desktopPreviewJoin,
+  desktopPreviewTable,
+  terminalPreview,
+  terminalPreviewJoin,
+  versionIsThemeOnly,
+} from './queries'
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
-/** 2: the page copy format (summary, howItWorks, goodToKnow, details). */
 export const MOD_CONTENT_SCHEMA_VERSION = 2 as const
 
-/** The README at `path` in `repoUrl` at `commitSha`, or null when the folder has none. */
 export type ModReadmeSource = (
   repoUrl: string,
   path: string,
@@ -53,60 +55,59 @@ const modContentResponseSchema = z.object({
 
 export type ModContentGenerationResponse = z.infer<typeof modContentResponseSchema>
 
-const currentVersion = eq(modVersions.id, mods.currentVersionId)
+const currentVersion = eq(listingVersions.id, listings.currentVersionId)
+const submittedVersion = alias(listingVersions, 'submitted_version')
 
-const submittedVersion = alias(modVersions, 'submitted_version')
-
-/**
- * A submitted mod still in review: a draft with a submission (curated drafts have none). Its
- * current version is its first, which a fix replaces, so its copy is written once it is approved.
- */
-function inReview(db: Db): SQL {
+function inReview(db: AppDb): SQL {
   const submitted = exists(
     db
       .select({ id: submissions.id })
       .from(submissions)
-      .innerJoin(submittedVersion, eq(submittedVersion.id, submissions.modVersionId))
-      .where(eq(submittedVersion.modId, mods.id)),
+      .innerJoin(submittedVersion, eq(submittedVersion.id, submissions.id))
+      .where(eq(submittedVersion.listingId, listings.id)),
   )
-  return sql`(${eq(mods.status, 'draft')} and ${submitted})`
+  return sql`(${eq(listings.status, 'draft')} and ${submitted})`
 }
 
 export async function prepareModContentGenerationRequest(
-  db: Db,
+  db: AppDb,
   slug: string,
   readReadme: ModReadmeSource,
 ): Promise<ModContentGenerationRequest> {
   const [row] = await db
     .select({
-      mod: mods,
-      version: modVersions,
-      preview: modPreviews.segments,
-      desktop: modDesktopPreviews.kind,
+      mod: listings,
+      version: listingVersions,
+      preview: terminalPreview.segments,
+      desktop: desktopPreviewTable.desktopKind,
       themeOnly: versionIsThemeOnly,
     })
-    .from(mods)
-    .innerJoin(modVersions, currentVersion)
-    .leftJoin(modPreviews, terminalPreviewJoin)
-    .leftJoin(modDesktopPreviews, desktopPreviewJoin)
-    .where(eq(mods.slug, slug))
+    .from(listings)
+    .innerJoin(listingVersions, currentVersion)
+    .leftJoin(terminalPreview, terminalPreviewJoin)
+    .leftJoin(desktopPreviewTable, desktopPreviewJoin)
+    .where(and(eq(listings.kind, 'mod'), eq(listings.slug, slug)))
   if (!row) throw new Error(`no mod found with slug "${slug}"`)
   const { mod, version, preview, desktop, themeOnly } = row
+  const { repoUrl, commitSha, footprint } = version
+  if (!repoUrl || !commitSha || !footprint) {
+    throw new Error(`no mod found with slug "${slug}"`)
+  }
   const [waiting] = await db
-    .select({ id: mods.id })
-    .from(mods)
-    .where(and(eq(mods.id, mod.id), inReview(db)))
+    .select({ id: listings.id })
+    .from(listings)
+    .where(and(eq(listings.id, mod.id), inReview(db)))
   if (waiting) {
     throw new Error(`mod "${slug}" is still in review: generate its copy after it is approved`)
   }
 
   const described = describeModFootprint({
-    footprint: version.footprint,
+    footprint,
     preview,
     desktop: desktop ? { kind: desktop } : null,
   })
-  const readme = await readReadme(version.repoUrl, version.path, version.commitSha)
-  const pin = { slug, versionId: version.id, commitSha: version.commitSha }
+  const readme = await readReadme(repoUrl, version.path ?? '', commitSha)
+  const pin = { slug, versionId: version.id, commitSha }
   const list = (items: string[]) => (items.length > 0 ? items.join(', ') : 'nothing listed')
   const untrusted = [
     `Title: ${mod.title}`,
@@ -122,7 +123,7 @@ export async function prepareModContentGenerationRequest(
     'README at the pinned commit:',
     readme ?? 'This mod has no README.',
   ].join('\n')
-  const checks = { described, facts: footprintFacts(version.footprint), themeOnly }
+  const checks = { described, facts: footprintFacts(footprint), themeOnly }
   return {
     schemaVersion: MOD_CONTENT_SCHEMA_VERSION,
     kind: 'mod',
@@ -132,17 +133,19 @@ export async function prepareModContentGenerationRequest(
   }
 }
 
-/**
- * Published mods and curated drafts whose current version has no page copy in the current format,
- * or copy without a headline: the headline puts the problem the mod solves in its page title.
- */
-export async function listModSlugsMissingContent(db: Db): Promise<string[]> {
+export async function listModSlugsMissingContent(db: AppDb): Promise<string[]> {
   const rows = await db
-    .select({ slug: mods.slug, generatedContent: modVersions.generatedContent })
-    .from(mods)
-    .innerJoin(modVersions, currentVersion)
-    .where(and(inArray(mods.status, ['draft', 'published']), not(inReview(db))))
-    .orderBy(asc(mods.createdAt), asc(mods.slug))
+    .select({ slug: listings.slug, generatedContent: listingVersions.generatedContent })
+    .from(listings)
+    .innerJoin(listingVersions, currentVersion)
+    .where(
+      and(
+        eq(listings.kind, 'mod'),
+        inArray(listings.status, ['draft', 'published']),
+        not(inReview(db)),
+      ),
+    )
+    .orderBy(asc(listings.createdAt), asc(listings.slug))
   return rows
     .filter((row) => !readPageCopy(modPageCopySchema, row.generatedContent)?.headline)
     .map((row) => row.slug)
@@ -174,42 +177,39 @@ export function parseModContentGenerationResponses(raw: string): ModContentGener
   return result.data
 }
 
-/**
- * Writes every response or none: a response for any version but the current one, or for a mod
- * still in review, aborts the batch.
- */
 export async function applyModContentGenerationResponses(
-  db: Db,
+  db: AppDb,
   responses: ModContentGenerationResponse[],
 ): Promise<void> {
   await db.transaction(async (tx) => {
     for (const response of responses) {
       const [row] = await tx
-        .select({ modId: mods.id, footprint: modVersions.footprint })
-        .from(mods)
-        .innerJoin(modVersions, currentVersion)
+        .select({ modId: listings.id, footprint: listingVersions.footprint })
+        .from(listings)
+        .innerJoin(listingVersions, currentVersion)
         .where(
           and(
-            eq(mods.slug, response.slug),
-            eq(modVersions.id, response.versionId),
-            eq(modVersions.commitSha, response.commitSha),
+            eq(listings.kind, 'mod'),
+            eq(listings.slug, response.slug),
+            eq(listingVersions.id, response.versionId),
+            eq(listingVersions.commitSha, response.commitSha),
             not(inReview(tx)),
           ),
         )
-      if (!row) {
+      if (!row?.footprint) {
         throw new Error(
           `mod "${response.slug}" is in review or at a different version than the response (changed after its request was prepared)`,
         )
       }
       await tx
-        .update(modVersions)
+        .update(listingVersions)
         .set({ generatedContent: response.generatedContent })
-        .where(eq(modVersions.id, response.versionId))
+        .where(eq(listingVersions.id, response.versionId))
       const [updated] = await tx
-        .update(mods)
+        .update(listings)
         .set({ tags: response.tags, allTags: modAllTags(response.tags, row.footprint) })
-        .where(and(eq(mods.id, row.modId), eq(mods.currentVersionId, response.versionId)))
-        .returning({ id: mods.id })
+        .where(and(eq(listings.id, row.modId), eq(listings.currentVersionId, response.versionId)))
+        .returning({ id: listings.id })
       if (!updated) throw new Error(`mod "${response.slug}" changed while applying its content`)
     }
   })

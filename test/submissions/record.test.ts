@@ -8,9 +8,8 @@ import {
   insertPendingSubmission,
   SUBMISSION_RATE_LIMIT,
   supersedePending,
-  supersedeRejectionEmail,
 } from '@/submissions/record'
-import { insertSubmission, setReviewState } from '../fixtures/submission'
+import { setReviewState } from '../fixtures/submission'
 import { migratedPGlite } from '../helpers/test-db'
 
 const AUTHOR = 'record-author'
@@ -31,19 +30,19 @@ afterAll(async () => {
   await client.close()
 })
 beforeEach(async () => {
-  await db.delete(schema.configs)
-  await db.delete(schema.mods)
+  await db.delete(schema.listings)
 })
 
 async function statusLineVersion(authorId = AUTHOR, versionNumber = 1): Promise<string> {
   const [config] = await db
-    .insert(schema.configs)
-    .values({ slug: `record-${Math.random()}`, authorId })
+    .insert(schema.listings)
+    .values({ kind: 'status_line', slug: `record-${Math.random()}`, authorId })
     .returning()
   const [version] = await db
-    .insert(schema.configVersions)
+    .insert(schema.listingVersions)
     .values({
-      configId: config!.id,
+      listingId: config!.id,
+      kind: 'status_line',
       versionNumber,
       title: 'Title',
       source: 'echo hi',
@@ -56,29 +55,29 @@ async function statusLineVersion(authorId = AUTHOR, versionNumber = 1): Promise<
 
 async function modVersion(): Promise<string> {
   const [mod] = await db
-    .insert(schema.mods)
-    .values({ slug: 'record-mod', pluginName: 'record-mod', title: 'Mod', authorGithub: 'octocat' })
+    .insert(schema.listings)
+    .values({
+      kind: 'mod',
+      slug: 'record-mod',
+      pluginName: 'record-mod',
+      title: 'Mod',
+      authorGithub: 'octocat',
+    })
     .returning()
   const [version] = await db
-    .insert(schema.modVersions)
+    .insert(schema.listingVersions)
     .values({
-      modId: mod!.id,
+      listingId: mod!.id,
+      kind: 'mod',
       versionNumber: 1,
       repoUrl: 'https://github.com/octocat/mods',
+      path: '',
       commitSha: 'a'.repeat(40),
       footprint: { events: [], calls: [] },
       validatedWith: '2.1.0',
     })
     .returning()
   return version!.id
-}
-
-async function oldStatus(id: string) {
-  const [row] = await db
-    .select({ status: schema.configVersions.status })
-    .from(schema.configVersions)
-    .where(eq(schema.configVersions.id, id))
-  return row?.status
 }
 
 async function submission(id: string) {
@@ -93,8 +92,6 @@ describe('insertPendingSubmission', () => {
     expect(await submission(versionId)).toMatchObject({
       id: versionId,
       kind: 'status_line',
-      configVersionId: versionId,
-      modVersionId: null,
       submittedBy: AUTHOR,
       status: 'pending',
     })
@@ -106,8 +103,7 @@ describe('insertPendingSubmission', () => {
     expect(await submission(versionId)).toMatchObject({
       id: versionId,
       kind: 'mod',
-      configVersionId: null,
-      modVersionId: versionId,
+      submittedBy: AUTHOR,
       status: 'pending',
     })
   })
@@ -119,7 +115,6 @@ describe('assertUnderRateLimit', () => {
     await db.insert(schema.submissions).values({
       id: versionId,
       kind: 'status_line',
-      configVersionId: versionId,
       submittedBy,
       createdAt,
     })
@@ -156,56 +151,5 @@ describe('supersedePending', () => {
     expect((await submission(rejected))?.status).toBe('rejected')
     expect((await submission(untouched))?.status).toBe('pending')
     expect(await supersedePending(db, [])).toEqual([])
-    expect(await oldStatus(pending)).toBe('superseded')
-  })
-
-  it('refuses, superseding nothing, once a machine on the old code approved one of them', async () => {
-    const pending = await statusLineVersion(AUTHOR, 1)
-    const approvedOnOldCode = await statusLineVersion(AUTHOR, 1)
-    for (const versionId of [pending, approvedOnOldCode]) {
-      await insertPendingSubmission(db, { kind: 'status_line', versionId, submittedBy: AUTHOR })
-    }
-    await db
-      .update(schema.configVersions)
-      .set({ status: 'approved' })
-      .where(eq(schema.configVersions.id, approvedOnOldCode))
-
-    await expect(supersedePending(db, [pending, approvedOnOldCode])).rejects.toMatchObject({
-      status: 409,
-    })
-    expect((await submission(pending))?.status).toBe('pending')
-    expect(await oldStatus(approvedOnOldCode)).toBe('approved')
-  })
-})
-
-describe('supersedeRejectionEmail', () => {
-  async function rejectedWithEmail(rejectionEmailStatus: string) {
-    const versionId = await statusLineVersion()
-    await insertSubmission(db, versionId, AUTHOR, {
-      status: 'rejected',
-      rejectionEmailStatus,
-      rejectionEmailError: 'Email delivery failed',
-    })
-    return { id: versionId, rejectionEmailStatus }
-  }
-
-  it('withdraws an unsent rejection email', async () => {
-    const rejected = await rejectedWithEmail('failed')
-    await supersedeRejectionEmail(db, rejected)
-    expect(await submission(rejected.id)).toMatchObject({
-      rejectionEmailStatus: 'superseded',
-      rejectionEmailError: null,
-    })
-  })
-
-  it('leaves a sent rejection email alone', async () => {
-    const rejected = await rejectedWithEmail('sent')
-    await supersedeRejectionEmail(db, rejected)
-    expect((await submission(rejected.id))?.rejectionEmailStatus).toBe('sent')
-  })
-
-  it('refuses while the rejection email is sending', async () => {
-    const rejected = await rejectedWithEmail('sending')
-    await expect(supersedeRejectionEmail(db, rejected)).rejects.toMatchObject({ status: 409 })
   })
 })

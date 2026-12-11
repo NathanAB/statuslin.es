@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import type { PGlite } from '@electric-sql/pglite'
-import { eq } from 'drizzle-orm'
+import { eq, isNotNull } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/pglite'
 import * as schema from '@/db/schema'
+import { legacyPreviewKey } from '@/lib/r2'
 import type { CommitComparison, GitHub, GitHubSource } from '@/mods/github'
 import { MOD_SCENARIO_KEY } from '@/mods/queries'
 import { migratedPGlite } from '../helpers/test-db'
@@ -25,10 +26,21 @@ export function sha(char: string): string {
   return char.repeat(40)
 }
 
-export async function addMod(db: TestDb, slug: string, status: schema.ModStatus): Promise<string> {
+export async function addMod(
+  db: TestDb,
+  slug: string,
+  status: schema.ListingStatus,
+): Promise<string> {
   const [mod] = await db
-    .insert(schema.mods)
-    .values({ slug, pluginName: slug, title: slug, authorGithub: 'octocat', status })
+    .insert(schema.listings)
+    .values({
+      kind: 'mod',
+      slug,
+      pluginName: slug,
+      title: slug,
+      authorGithub: 'octocat',
+      status,
+    })
     .returning()
   return mod?.id as string
 }
@@ -50,9 +62,10 @@ interface VersionSeed {
 
 export async function addVersion(db: TestDb, modId: string, seed: VersionSeed): Promise<string> {
   const [version] = await db
-    .insert(schema.modVersions)
+    .insert(schema.listingVersions)
     .values({
-      modId,
+      listingId: modId,
+      kind: 'mod',
       versionNumber: seed.versionNumber,
       repoUrl: seed.repoUrl ?? REPO_URL,
       path: seed.path ?? '',
@@ -66,8 +79,9 @@ export async function addVersion(db: TestDb, modId: string, seed: VersionSeed): 
   const versionId = version?.id as string
   // Rendered means publishable: a result on both surfaces. Desktop drew nothing unless a test adds a shot.
   if (seed.rendered ?? true) {
-    await db.insert(schema.modPreviews).values({
-      modVersionId: versionId,
+    await db.insert(schema.listingPreviews).values({
+      listingVersionId: versionId,
+      surface: 'terminal',
       scenarioKey: MOD_SCENARIO_KEY,
       ...SEEDED_PREVIEW,
     })
@@ -95,23 +109,27 @@ export const SEEDED_THEME_PREVIEW = {
 /** A terminal theme on a version, as intake stores one read from `themes/<key>.json`. */
 export async function addTheme(db: TestDb, versionId: string, seed: ThemeSeed): Promise<string> {
   const name = seed.name ?? seed.key
+  const rendered = seed.rendered ?? true
   const [theme] = await db
-    .insert(schema.modThemes)
+    .insert(schema.themes)
     .values({
-      modVersionId: versionId,
+      listingVersionId: versionId,
       kind: 'terminal',
       key: seed.key,
       name,
       window: seed.window ?? 'dark',
       usesTerminalColors: seed.usesTerminalColors ?? false,
       source: seed.source ?? JSON.stringify({ name, base: 'dark', overrides: {} }),
+      ...(rendered
+        ? {
+            terminalSegments: SEEDED_THEME_PREVIEW.segments,
+            claudeCodeVersion: SEEDED_THEME_PREVIEW.claudeCodeVersion,
+            previewedAt: new Date(),
+          }
+        : {}),
     })
     .returning()
-  const themeId = theme?.id as string
-  if (seed.rendered ?? true) {
-    await db.insert(schema.modThemePreviews).values({ themeId, ...SEEDED_THEME_PREVIEW })
-  }
-  return themeId
+  return theme?.id as string
 }
 
 export interface DesktopThemeSeed {
@@ -139,26 +157,34 @@ export async function addDesktopTheme(
   versionId: string,
   seed: DesktopThemeSeed,
 ): Promise<string> {
+  const rendered = seed.rendered ?? true
+  const lookSignature = createHash('sha256').update(seed.key).digest('hex')
   const [theme] = await db
-    .insert(schema.modThemes)
+    .insert(schema.themes)
     .values({
-      modVersionId: versionId,
+      listingVersionId: versionId,
       kind: 'desktop',
       key: seed.key,
       name: seed.name ?? seed.key,
       window: seed.window ?? 'dark',
       switchSteps: seed.switchSteps ?? [`/custom-theme ${seed.key}`],
+      ...(rendered
+        ? {
+            imageKey: legacyPreviewKey('theme', `${versionId}-${seed.key}`, 'shot'),
+            width: SEEDED_THEME_SHOT.width,
+            height: SEEDED_THEME_SHOT.height,
+            cardImageKey: legacyPreviewKey('theme', `${versionId}-${seed.key}`, 'card'),
+            cardWidth: SEEDED_THEME_SHOT.cardWidth,
+            cardHeight: SEEDED_THEME_SHOT.cardHeight,
+            lookSignature,
+            desktopVersion: SEEDED_THEME_SHOT.desktopVersion,
+            engineVersion: SEEDED_THEME_SHOT.engineVersion,
+            previewedAt: new Date(),
+          }
+        : {}),
     })
     .returning()
-  const themeId = theme?.id as string
-  if (seed.rendered ?? true) {
-    // Each seeded theme a look of its own, as distinct themes have.
-    const lookSignature = createHash('sha256').update(seed.key).digest('hex')
-    await db
-      .insert(schema.modThemeDesktopPreviews)
-      .values({ themeId, ...SEEDED_THEME_SHOT, lookSignature })
-  }
-  return themeId
+  return theme?.id as string
 }
 
 /** The shot `addDesktopPreview` stores, with its card. The shot is a real 1x1 PNG, so a card can
@@ -185,40 +211,57 @@ export async function addDesktopPreview(
 ) {
   const row =
     result === 'shot'
-      ? { kind: 'shot' as const, ...SEEDED_DESKTOP_SHOT }
+      ? {
+          desktopKind: 'shot' as const,
+          imageKey: legacyPreviewKey('mod', versionId, 'shot'),
+          width: SEEDED_DESKTOP_SHOT.width,
+          height: SEEDED_DESKTOP_SHOT.height,
+          cardImageKey: legacyPreviewKey('mod', versionId, 'card'),
+          cardWidth: SEEDED_DESKTOP_SHOT.cardWidth,
+          cardHeight: SEEDED_DESKTOP_SHOT.cardHeight,
+        }
       : {
-          kind: 'nothing' as const,
-          png: null,
+          desktopKind: 'nothing' as const,
+          imageKey: null,
           width: null,
           height: null,
-          cardPng: null,
+          cardImageKey: null,
           cardWidth: null,
           cardHeight: null,
         }
   await db
-    .insert(schema.modDesktopPreviews)
+    .insert(schema.listingPreviews)
     .values({
-      modVersionId: versionId,
+      listingVersionId: versionId,
+      surface: 'desktop',
       scenarioKey: MOD_SCENARIO_KEY,
       desktopVersion: '1.0.0',
       engineVersion: '2.1.0',
       ...row,
     })
     .onConflictDoUpdate({
-      target: [schema.modDesktopPreviews.modVersionId, schema.modDesktopPreviews.scenarioKey],
+      target: [
+        schema.listingPreviews.listingVersionId,
+        schema.listingPreviews.surface,
+        schema.listingPreviews.scenarioKey,
+      ],
+      targetWhere: isNotNull(schema.listingPreviews.listingVersionId),
       set: row,
     })
 }
 
 export async function setCurrentVersion(db: TestDb, modId: string, versionId: string) {
-  await db.update(schema.mods).set({ currentVersionId: versionId }).where(eq(schema.mods.id, modId))
+  await db
+    .update(schema.listings)
+    .set({ currentVersionId: versionId })
+    .where(eq(schema.listings.id, modId))
 }
 
 /** A mod whose current version is its only version, rendered with a clean-main preview unless told not to. */
 export async function seedMod(
   db: TestDb,
   slug: string,
-  status: schema.ModStatus,
+  status: schema.ListingStatus,
   commitChar: string,
   rendered = true,
 ): Promise<{ modId: string; versionId: string }> {
@@ -232,41 +275,11 @@ export async function seedMod(
   return { modId, versionId }
 }
 
-interface ShownDraftSeed {
-  slug: string
-  pluginName: string
-  repoUrl: string
-  path?: string
-  description?: string
-  /** Whether the operator showed it as an unreviewed mod (ADR 0014); true by default. */
-  shown?: boolean
-}
-
-/** A curated draft whose only version is rendered, shown as an unreviewed mod unless told not to. */
-export async function addShownDraft(
-  db: TestDb,
-  { slug, pluginName, repoUrl, path = '', description = '', shown = true }: ShownDraftSeed,
-): Promise<{ modId: string; versionId: string }> {
-  const modId = await addMod(db, slug, 'draft')
-  const versionId = await addVersion(db, modId, {
-    commitSha: sha('f'),
-    versionNumber: 1,
-    repoUrl,
-    path,
-  })
-  await setCurrentVersion(db, modId, versionId)
-  await db
-    .update(schema.mods)
-    .set({ pluginName, description, unreviewedPageAt: shown ? new Date() : null })
-    .where(eq(schema.mods.id, modId))
-  return { modId, versionId }
-}
-
 export async function modState(db: TestDb, slug: string) {
   const [row] = await db
-    .select({ status: schema.mods.status, currentVersionId: schema.mods.currentVersionId })
-    .from(schema.mods)
-    .where(eq(schema.mods.slug, slug))
+    .select({ status: schema.listings.status, currentVersionId: schema.listings.currentVersionId })
+    .from(schema.listings)
+    .where(eq(schema.listings.slug, slug))
   return row
 }
 

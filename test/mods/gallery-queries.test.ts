@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import * as schema from '@/db/schema'
 import { getConfigSource } from '@/gallery/config-items'
 import { type GalleryItem, mergeGalleryItems } from '@/gallery/gallery-items'
+import { legacyPreviewKey, previewImageUrl } from '@/lib/r2'
 import {
   getGalleryCatalogueMods,
   getHeroMods,
@@ -35,8 +36,7 @@ afterAll(async () => {
   await close()
 })
 beforeEach(async () => {
-  await db.delete(schema.mods)
-  await db.delete(schema.configs)
+  await db.delete(schema.listings)
 })
 
 const HOUR_MS = 60 * 60 * 1000
@@ -60,7 +60,10 @@ async function publishedMod(
   await setCurrentVersion(db, modId, versionId)
   if (opts.desktop) await addDesktopPreview(db, versionId, opts.desktop)
   if (opts.allTags) {
-    await db.update(schema.mods).set({ allTags: opts.allTags }).where(eq(schema.mods.id, modId))
+    await db
+      .update(schema.listings)
+      .set({ allTags: opts.allTags })
+      .where(eq(schema.listings.id, modId))
   }
   return modId
 }
@@ -70,7 +73,10 @@ const slugs = (items: GalleryItem[]) => items.map((item) => `${item.kind}:${item
 describe('getHeroMods', () => {
   it("shows nothing in the terminal for a Desktop mod whose only output there is Claude Code's error", async () => {
     await publishedMod('abyss', { desktop: 'shot' })
-    await db.update(schema.modPreviews).set({ segments: MODULE_LOAD_ERROR_ONLY_PREVIEW })
+    await db
+      .update(schema.listingPreviews)
+      .set({ segments: MODULE_LOAD_ERROR_ONLY_PREVIEW })
+      .where(eq(schema.listingPreviews.surface, 'terminal'))
 
     const [hero] = await getHeroMods(db)
 
@@ -105,16 +111,14 @@ describe('getModSource', () => {
       card: { preview: [{ text: 'meter' }], desktopShot: null, authorGithub: 'octocat' },
     })
     const [version] = await db
-      .select({ id: schema.modVersions.id })
-      .from(schema.modVersions)
-      .where(eq(schema.modVersions.modId, desktopId))
+      .select({ id: schema.listingVersions.id })
+      .from(schema.listingVersions)
+      .where(eq(schema.listingVersions.listingId, desktopId))
     expect(cards.get('desktop')).toMatchObject({
       card: {
         preview: null,
         desktopShot: {
-          src: expect.stringMatching(
-            new RegExp(`^/mod-previews/${version?.id}/desktop\\.png\\?r=\\d+&image=card$`),
-          ),
+          src: previewImageUrl(legacyPreviewKey('mod', version?.id as string, 'card')),
           width: SEEDED_DESKTOP_SHOT.cardWidth,
           height: SEEDED_DESKTOP_SHOT.cardHeight,
         },
@@ -127,9 +131,9 @@ describe('getModSource', () => {
     const pickedId = await publishedMod('picked', { desktop: 'shot' })
     await publishedMod('default', { desktop: 'shot' })
     await db
-      .update(schema.modVersions)
+      .update(schema.listingVersions)
       .set({ cardSurface: 'terminal' })
-      .where(eq(schema.modVersions.modId, pickedId))
+      .where(eq(schema.listingVersions.listingId, pickedId))
 
     const cards = new Map(
       (await getModSource(db, { sort: 'new' })).items.map(({ item }) => [item.card.slug, item]),
@@ -141,7 +145,10 @@ describe('getModSource', () => {
 
   it('carries no terminal preview for a mod that draws nothing in the terminal', async () => {
     const modId = await publishedMod('blank')
-    await db.update(schema.modPreviews).set({ segments: [] })
+    await db
+      .update(schema.listingPreviews)
+      .set({ segments: [] })
+      .where(eq(schema.listingPreviews.surface, 'terminal'))
 
     const [ranked] = (await getModSource(db, { sort: 'new' })).items
 
@@ -150,7 +157,10 @@ describe('getModSource', () => {
 
   it("carries no terminal preview for a Desktop mod whose only terminal output is Claude Code's error", async () => {
     await publishedMod('abyss')
-    await db.update(schema.modPreviews).set({ segments: MODULE_LOAD_ERROR_ONLY_PREVIEW })
+    await db
+      .update(schema.listingPreviews)
+      .set({ segments: MODULE_LOAD_ERROR_ONLY_PREVIEW })
+      .where(eq(schema.listingPreviews.surface, 'terminal'))
 
     const [ranked] = (await getModSource(db, { sort: 'new' })).items
 
@@ -159,7 +169,10 @@ describe('getModSource', () => {
 
   it('keeps the terminal preview of a mod that draws below the error', async () => {
     await publishedMod('multiverse')
-    await db.update(schema.modPreviews).set({ segments: HOOK_ERROR_WITH_OUTPUT_PREVIEW })
+    await db
+      .update(schema.listingPreviews)
+      .set({ segments: HOOK_ERROR_WITH_OUTPUT_PREVIEW })
+      .where(eq(schema.listingPreviews.surface, 'terminal'))
 
     const [ranked] = (await getModSource(db, { sort: 'new' })).items
 
@@ -216,25 +229,12 @@ describe('getPublishedModCard', () => {
 
 describe('getGalleryCatalogueMods', () => {
   const setCopies = (modId: string, copyCount: number) =>
-    db.update(schema.mods).set({ copyCount }).where(eq(schema.mods.id, modId))
+    db.update(schema.listings).set({ copyCount }).where(eq(schema.listings.id, modId))
 
-  it('lists only published mods: never a draft, a removed mod or an unreviewed mod', async () => {
+  it('lists only published mods: never a draft or a removed mod', async () => {
     await publishedMod('live')
     await publishedMod('drafted', { status: 'draft' })
     await publishedMod('pulled', { status: 'removed' })
-    await db.insert(schema.unreviewedMods).values({
-      owner: 'octocat',
-      pluginName: 'unreviewed',
-      description: 'Not reviewed.',
-      repoUrl: 'https://github.com/octocat/unreviewed',
-      path: '',
-      commitSha: sha('c'),
-      committedAt: new Date('2026-11-01T09:30:00Z'),
-      footprint: { events: [], calls: [] },
-      stars: 12,
-      validatedWith: '2.1.296',
-      checkedAt: new Date('2026-11-12T08:00:00Z'),
-    })
 
     expect((await getGalleryCatalogueMods(db)).map((mod) => mod.slug)).toEqual(['live'])
   })
@@ -254,13 +254,13 @@ describe('getGalleryCatalogueMods', () => {
   it('carries what the page facts are built from: footprint, previews and page copy', async () => {
     const modId = await publishedMod('meter', { desktop: 'shot' })
     await db
-      .update(schema.modVersions)
+      .update(schema.listingVersions)
       .set({
         license: 'MIT',
         footprint: { events: ['command.run{command=meter}'], calls: [] },
         generatedContent: { summary: 'A meter.', howItWorks: [], goodToKnow: [], details: {} },
       })
-      .where(eq(schema.modVersions.modId, modId))
+      .where(eq(schema.listingVersions.listingId, modId))
 
     const [mod] = await getGalleryCatalogueMods(db)
 
@@ -279,8 +279,12 @@ describe('trending across kinds', () => {
     const now = Date.now()
     const modId = await publishedMod('mod-copied-now')
     const configId = await addPublishedConfig(db, 'config-copied-now')
-    await db.insert(schema.modCopyEvents).values({ modId, ipHash: 'a', createdAt: new Date(now) })
-    await db.insert(schema.copyEvents).values({ configId, ipHash: 'a', createdAt: new Date(now) })
+    await db
+      .insert(schema.listingCopyEvents)
+      .values({ listingId: modId, ipHash: 'a', createdAt: new Date(now) })
+    await db
+      .insert(schema.listingCopyEvents)
+      .values({ listingId: configId, ipHash: 'a', createdAt: new Date(now) })
 
     const [mods, configs] = await Promise.all([
       getModSource(db, { sort: 'trending' }),
@@ -297,11 +301,11 @@ describe('trending across kinds', () => {
     const configId = await addPublishedConfig(db, 'stale-config')
     await publishedMod('never-copied')
     await db
-      .insert(schema.modCopyEvents)
-      .values({ modId, ipHash: 'a', createdAt: new Date(now - HOUR_MS) })
+      .insert(schema.listingCopyEvents)
+      .values({ listingId: modId, ipHash: 'a', createdAt: new Date(now - HOUR_MS) })
     await db
-      .insert(schema.copyEvents)
-      .values({ configId, ipHash: 'a', createdAt: new Date(now - 7 * 24 * HOUR_MS) })
+      .insert(schema.listingCopyEvents)
+      .values({ listingId: configId, ipHash: 'a', createdAt: new Date(now - 7 * 24 * HOUR_MS) })
 
     const merged = mergeGalleryItems([
       (await getConfigSource(db, { sort: 'trending' })).items,

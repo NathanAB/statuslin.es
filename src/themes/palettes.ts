@@ -1,4 +1,4 @@
-import type { PublishedTheme, UnreviewedTheme } from './queries'
+import type { PublishedTheme } from './queries'
 import type { ThemeKind } from './theme'
 
 /**
@@ -86,21 +86,14 @@ function wherePhrase(kinds: ReadonlySet<ThemeKind>): {
 export function palettePageCopy(
   palette: Palette,
   themes: Kinded[],
-  unreviewed: Kinded[] = [],
 ): { title: string; heading: string; description: string } {
-  // With no reviewed theme, the page names and counts its unreviewed ones, and says so (ADR 0014).
-  const described = themes.length > 0 ? themes : unreviewed
-  const where = wherePhrase(new Set(described.map((theme) => theme.kind)))
-  const one = described.length === 1
-  const counted = `${described.length} ${palette.name} ${one ? 'theme' : 'themes'}`
-  const promise =
-    themes.length > 0
-      ? 'Every install is reviewed and pinned.'
-      : `Not reviewed yet, so ${one ? 'it' : 'they'} can't be installed from here.`
+  const where = wherePhrase(new Set(themes.map((theme) => theme.kind)))
+  const one = themes.length === 1
+  const counted = `${themes.length} ${palette.name} ${one ? 'theme' : 'themes'}`
   return {
     title: `${palette.name} Themes for ${where.title}`,
     heading: `${palette.name} themes for ${where.heading}`,
-    description: `${counted} for ${where.prose}, ${one ? '' : 'each '}previewed in a real session. ${promise}`,
+    description: `${counted} for ${where.prose}, ${one ? '' : 'each '}previewed in a real session. Every install is reviewed and pinned.`,
   }
 }
 
@@ -109,10 +102,3 @@ export function palettePageCopy(
  * the theme's id.
  */
 export const themeAnchor = (theme: PublishedTheme) => `${theme.plugin.slug}-${theme.key}`
-
-/**
- * An unreviewed theme card's anchor: its mod's address and its key, never the mod's slug (ADR
- * 0014), and prefixed so it can't collide with a reviewed card's.
- */
-export const unreviewedThemeAnchor = (theme: UnreviewedTheme) =>
-  `unreviewed-${theme.mod.owner}-${theme.mod.pluginName}-${theme.key}`.toLowerCase()

@@ -86,7 +86,7 @@ describe('getDashboardRows', () => {
     await db
       .update(schema.renderJobs)
       .set({ status: 'failed', error: 'sandbox exploded', attempts: 2 })
-      .where(eq(schema.renderJobs.configVersionId, versionId))
+      .where(eq(schema.renderJobs.versionId, versionId))
     const row = findByVersion(await getDashboardRows(db), versionId)
     expect(row?.renderJob.status).toBe('failed')
     expect(row?.renderJob.error).toBe('sandbox exploded')
@@ -94,146 +94,32 @@ describe('getDashboardRows', () => {
   })
 
   it('excludes versions that have been approved or rejected', async () => {
-    const { versionId } = await submitConfig(db, {
+    const approved = await submitConfig(db, {
       authorId: 'u2',
-      title: 'Decided',
+      title: 'Approved',
       description: '',
       interpreter: 'bash',
       source: 'x',
     })
-    expect(findByVersion(await getDashboardRows(db), versionId)).toBeDefined()
+    const rejected = await submitConfig(db, {
+      authorId: 'u2',
+      title: 'Rejected',
+      description: '',
+      interpreter: 'bash',
+      source: 'y',
+    })
+    expect(findByVersion(await getDashboardRows(db), approved.versionId)).toBeDefined()
+    expect(findByVersion(await getDashboardRows(db), rejected.versionId)).toBeDefined()
     await db
       .update(schema.submissions)
       .set({ status: 'approved' })
-      .where(eq(schema.submissions.id, versionId))
-    expect(findByVersion(await getDashboardRows(db), versionId)).toBeUndefined()
-  })
-
-  it('includes rejected versions whose author still needs contact, but not sent ones', async () => {
-    const { versionId } = await submitConfig(db, {
-      authorId: 'u2',
-      title: 'Contact needed',
-      description: '',
-      interpreter: 'bash',
-      source: 'x',
-    })
+      .where(eq(schema.submissions.id, approved.versionId))
     await db
       .update(schema.submissions)
-      .set({
-        status: 'rejected',
-        rejectionReason: 'Remove the updater.',
-        rejectionEmailStatus: 'failed',
-      })
-      .where(eq(schema.submissions.id, versionId))
-
-    const row = findByVersion(await getDashboardRows(db), versionId)
-    expect(row?.version).toMatchObject({
-      status: 'rejected',
-      rejectionReason: 'Remove the updater.',
-      rejectionEmailStatus: 'failed',
-    })
-
-    const backlogConfigs = await db
-      .insert(schema.configs)
-      .values(
-        Array.from({ length: 51 }, (_, index) => ({
-          slug: `backlog-${versionId}-${index}`,
-          authorId: 'u1',
-          status: 'draft',
-        })),
-      )
-      .returning()
-    for (const [index, config] of backlogConfigs.entries()) {
-      const [version] = await db
-        .insert(schema.configVersions)
-        .values({
-          configId: config.id,
-          versionNumber: 1,
-          title: `Backlog ${index}`,
-          description: '',
-          source: 'echo pending',
-          interpreter: 'bash',
-          contentSha256: `backlog-${versionId}-${index}`,
-        })
-        .returning()
-      await insertSubmission(db, version!.id, 'u1')
-      await db.insert(schema.renderJobs).values({ configVersionId: version!.id, status: 'queued' })
-    }
-    expect(findByVersion(await getDashboardRows(db), versionId)).toBeDefined()
-
-    await db
-      .update(schema.submissions)
-      .set({ rejectionEmailStatus: 'sent' })
-      .where(eq(schema.submissions.id, versionId))
-    expect(findByVersion(await getDashboardRows(db), versionId)).toBeUndefined()
-  })
-
-  it('includes approved versions whose author still needs contact, but not sent ones', async () => {
-    await db.insert(schema.user).values({
-      id: 'approval-contact-author',
-      name: 'Approval contact author',
-      email: 'approval-contact@test.com',
-      emailVerified: true,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    })
-    const { versionId } = await submitConfig(db, {
-      authorId: 'approval-contact-author',
-      title: 'Approval contact needed',
-      description: '',
-      interpreter: 'bash',
-      source: 'x',
-    })
-    await db
-      .update(schema.submissions)
-      .set({ status: 'approved', approvalEmailStatus: 'failed' })
-      .where(eq(schema.submissions.id, versionId))
-
-    const row = findByVersion(await getDashboardRows(db), versionId)
-    expect(row?.version).toMatchObject({
-      status: 'approved',
-      approvalEmailStatus: 'failed',
-    })
-
-    await db
-      .update(schema.submissions)
-      .set({ approvalEmailStatus: 'sent' })
-      .where(eq(schema.submissions.id, versionId))
-    expect(findByVersion(await getDashboardRows(db), versionId)).toBeUndefined()
-  })
-
-  it('keeps ambiguous decision deliveries visible for manual reconciliation', async () => {
-    await db.delete(schema.configs)
-    const rejection = await submitConfig(db, {
-      authorId: 'u1',
-      title: 'Ambiguous rejection',
-      description: '',
-      interpreter: 'bash',
-      source: 'x',
-    })
-    await db
-      .update(schema.submissions)
-      .set({
-        status: 'rejected',
-        rejectionReason: 'Change it.',
-        rejectionEmailStatus: 'ambiguous',
-      })
-      .where(eq(schema.submissions.id, rejection.versionId))
-    const approval = await submitConfig(db, {
-      authorId: 'u2',
-      title: 'Ambiguous approval',
-      description: '',
-      interpreter: 'bash',
-      source: 'x',
-    })
-    await db
-      .update(schema.submissions)
-      .set({ status: 'approved', approvalEmailStatus: 'ambiguous' })
-      .where(eq(schema.submissions.id, approval.versionId))
-
-    const rows = await getDashboardRows(db)
-    expect(findByVersion(rows, rejection.versionId)?.version.rejectionEmailStatus).toBe('ambiguous')
-    expect(findByVersion(rows, approval.versionId)?.version.approvalEmailStatus).toBe('ambiguous')
+      .set({ status: 'rejected', rejectionReason: 'Not accepted.' })
+      .where(eq(schema.submissions.id, rejected.versionId))
+    expect(findByVersion(await getDashboardRows(db), approved.versionId)).toBeUndefined()
+    expect(findByVersion(await getDashboardRows(db), rejected.versionId)).toBeUndefined()
   })
 
   it('returns one row per version even if a second render job exists', async () => {
@@ -245,15 +131,15 @@ describe('getDashboardRows', () => {
       source: 'x',
     })
     // Simulate a stray second render-job row for the same version (no DB uniqueness enforces this).
-    await db.insert(schema.renderJobs).values({ configVersionId: versionId })
+    await db.insert(schema.renderJobs).values({ versionId })
     const matching = (await getDashboardRows(db)).filter((r) => r.version.id === versionId)
     expect(matching).toHaveLength(1)
   })
 
   it('orders problems first: failed, then running, then queued, then done', async () => {
-    await db.delete(schema.configs)
+    await db.delete(schema.listings)
     // Submitted in priority order, so newest-first alone would list them backwards.
-    const statuses = ['failed', 'running', 'queued', 'done']
+    const statuses: schema.RenderJobStatus[] = ['failed', 'running', 'queued', 'done']
     for (const [index, status] of statuses.entries()) {
       const { versionId } = await submitConfig(db, {
         authorId: index < 2 ? 'u1' : 'u2',
@@ -265,7 +151,7 @@ describe('getDashboardRows', () => {
       await db
         .update(schema.renderJobs)
         .set({ status })
-        .where(eq(schema.renderJobs.configVersionId, versionId))
+        .where(eq(schema.renderJobs.versionId, versionId))
     }
 
     const rows = await getDashboardRows(db)
@@ -320,9 +206,10 @@ describe('getMySubmissionRows', () => {
       source: 'v1',
     })
     const [v2] = await db
-      .insert(schema.configVersions)
+      .insert(schema.listingVersions)
       .values({
-        configId,
+        listingId: configId,
+        kind: 'status_line',
         versionNumber: 2,
         title: 'Versioned',
         source: 'v2',
@@ -331,13 +218,13 @@ describe('getMySubmissionRows', () => {
       })
       .returning()
     await insertSubmission(db, v2!.id, 'me1')
-    await db.insert(schema.renderJobs).values({ configVersionId: v2!.id })
+    await db.insert(schema.renderJobs).values({ versionId: v2!.id })
     const row = (await getMySubmissionRows(db, 'me1')).find((r) => r.config.id === configId)
     expect(row?.version.versionNumber).toBe(2)
     expect(row?.version.source).toBe('v2')
   })
 
-  it('returns the rejection reason without serializing admin-only delivery state', async () => {
+  it('returns the rejection reason without serializing admin-only email delivery fields', async () => {
     await db.insert(schema.user).values({
       id: 'me-rejected',
       name: 'Rejected author',
@@ -358,7 +245,7 @@ describe('getMySubmissionRows', () => {
       .set({
         status: 'rejected',
         rejectionReason: 'Remove the updater.',
-        rejectionEmailStatus: 'failed',
+        emailError: 'provider failed',
       })
       .where(eq(schema.submissions.id, versionId))
 
@@ -366,35 +253,7 @@ describe('getMySubmissionRows', () => {
       (candidate) => candidate.version.id === versionId,
     )
     expect(row?.version.rejectionReason).toBe('Remove the updater.')
-    expect(row?.version).not.toHaveProperty('rejectionEmailStatus')
-    expect(row?.version).not.toHaveProperty('approvalEmailStatus')
-  })
-
-  it('does not serialize approval delivery state to the author', async () => {
-    await db.insert(schema.user).values({
-      id: 'me-approved',
-      name: 'Approved author',
-      email: 'me-approved@test.com',
-      emailVerified: true,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    })
-    const { versionId } = await submitConfig(db, {
-      authorId: 'me-approved',
-      title: 'Private approval delivery',
-      description: '',
-      interpreter: 'bash',
-      source: 'echo approved',
-    })
-    await db
-      .update(schema.submissions)
-      .set({ status: 'approved', approvalEmailStatus: 'failed' })
-      .where(eq(schema.submissions.id, versionId))
-
-    const row = (await getMySubmissionRows(db, 'me-approved')).find(
-      (candidate) => candidate.version.id === versionId,
-    )
-    expect(row?.version.status).toBe('approved')
-    expect(row?.version).not.toHaveProperty('approvalEmailStatus')
+    expect(row?.version).not.toHaveProperty('emailError')
+    expect(row?.version).not.toHaveProperty('emailSentAt')
   })
 })

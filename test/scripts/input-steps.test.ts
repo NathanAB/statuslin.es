@@ -64,9 +64,9 @@ describe('runInputStepsCommand', () => {
       readStdin: async () => JSON.stringify([{ ...request, prompt: undefined, inputSteps: steps }]),
     })
     const [row] = await db
-      .select({ inputSteps: schema.modVersions.inputSteps })
-      .from(schema.modVersions)
-      .where(eq(schema.modVersions.id, versionId))
+      .select({ inputSteps: schema.listingVersions.inputSteps })
+      .from(schema.listingVersions)
+      .where(eq(schema.listingVersions.id, versionId))
     expect(row?.inputSteps).toEqual(steps)
   })
 })

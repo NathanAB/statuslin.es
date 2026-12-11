@@ -62,8 +62,9 @@ afterAll(async () => {
 // Seed a published config with a deterministic createdAt; no preview needed for pagination.
 async function seedPublished(slug: string, createdAt: Date) {
   const [cfg] = await db
-    .insert(schema.configs)
+    .insert(schema.listings)
     .values({
+      kind: 'status_line',
       slug,
       authorId: 'u1',
       status: 'published',
@@ -72,22 +73,22 @@ async function seedPublished(slug: string, createdAt: Date) {
     })
     .returning()
   const [ver] = await db
-    .insert(schema.configVersions)
+    .insert(schema.listingVersions)
     .values({
-      configId: cfg!.id,
+      listingId: cfg!.id,
+      kind: 'status_line',
       versionNumber: 1,
       title: slug,
       description: 'desc',
       source: 'echo hi',
       interpreter: 'bash',
       contentSha256: slug.padEnd(64, '0'),
-      status: 'approved',
     })
     .returning()
   await db
-    .update(schema.configs)
+    .update(schema.listings)
     .set({ currentVersionId: ver!.id })
-    .where(eq(schema.configs.id, cfg!.id))
+    .where(eq(schema.listings.id, cfg!.id))
 }
 
 describe('getPublishedConfigs pagination', () => {
@@ -96,7 +97,8 @@ describe('getPublishedConfigs pagination', () => {
     for (let i = 0; i < PAGE_SIZE + 1; i++) {
       await seedPublished(`pub-${String(i).padStart(2, '0')}`, new Date(2026, 0, 1, 0, i))
     }
-    await db.insert(schema.configs).values({
+    await db.insert(schema.listings).values({
+      kind: 'status_line',
       slug: 'a-draft',
       authorId: 'u1',
       status: 'draft',

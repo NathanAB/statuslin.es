@@ -39,8 +39,6 @@ function row(over: Partial<ModReviewRow> = {}): ModReviewRow {
       status: 'pending',
       createdAt: new Date('2026-10-12T12:00:00Z'),
       rejectionReason: null,
-      rejectionEmailStatus: null,
-      approvalEmailStatus: null,
     },
     submitter: { name: 'Ada', username: 'ada', image: null },
     rendered: true,

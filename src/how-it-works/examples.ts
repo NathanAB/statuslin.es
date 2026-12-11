@@ -1,4 +1,4 @@
-import type { PgDatabase } from 'drizzle-orm/pg-core'
+import type { AppDb } from '@/db/types'
 import { getHeroLines } from '@/gallery/hero-lines'
 import { type ClientSafePreview, getConfigBySlug } from '@/gallery/queries'
 import { highlightSource } from '@/lib/highlight'
@@ -7,8 +7,7 @@ import { buildMarketplace } from '@/mods/marketplace'
 import { getMarketplaceRows, getModDetail, type ModDetail } from '@/mods/queries'
 import { orderByScenario } from '@/render/scenarios'
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
+type Db = AppDb
 
 /**
  * The real listings /how-it-works shows its steps with: the status line and the mod the home hero

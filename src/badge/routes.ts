@@ -1,17 +1,10 @@
-import type { PgDatabase } from 'drizzle-orm/pg-core'
+import { and, eq } from 'drizzle-orm'
 import { badgeSvg } from '@/badge/badge'
 import { db as defaultDb } from '@/db'
-import { getConfigBySlug } from '@/gallery/queries'
-import { getModDetail } from '@/mods/queries'
+import { type ListingKind, listings } from '@/db/schema'
+import type { AppDb } from '@/db/types'
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver; query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
-// The count moves with every install; an hour keeps GitHub's image proxy from asking on every view.
 const BADGE_CACHE = 'public, max-age=3600'
-
-// Opened directly, the badge is a page. badge-maker draws with presentation attributes only, so
-// it needs nothing loaded or inlined; any script or style a future change adds stays blocked.
 const BADGE_CSP = "default-src 'none'"
 
 function badgeResponse(copyCount: number | null): Response {
@@ -26,21 +19,23 @@ function badgeResponse(copyCount: number | null): Response {
   })
 }
 
-/** A published status line's badge. A draft, removed or unknown slug is a 404: no listing, no badge. */
-export async function configBadgeResponse(db: Db, slug: string): Promise<Response> {
-  return badgeResponse((await getConfigBySlug(db, slug))?.copyCount ?? null)
+export async function listingBadgeResponse(
+  db: AppDb,
+  kind: ListingKind,
+  slug: string,
+): Promise<Response> {
+  const [row] = await db
+    .select({ copyCount: listings.copyCount })
+    .from(listings)
+    .where(and(eq(listings.kind, kind), eq(listings.slug, slug), eq(listings.status, 'published')))
+  return badgeResponse(row?.copyCount ?? null)
 }
 
-/** A published mod's badge, a 404 otherwise. An unreviewed mod has no slug here, so no badge. */
-export async function modBadgeResponse(db: Db, slug: string): Promise<Response> {
-  return badgeResponse((await getModDetail(db, slug))?.copyCount ?? null)
-}
+export const configBadgeResponse = (db: AppDb, slug: string) =>
+  listingBadgeResponse(db, 'status_line', slug)
 
-/** Route-level wrappers on the production db, since route files must not import @/db. */
-export async function configBadgeResponseForRoute(slug: string): Promise<Response> {
-  return configBadgeResponse(defaultDb, slug)
-}
+export const modBadgeResponse = (db: AppDb, slug: string) => listingBadgeResponse(db, 'mod', slug)
 
-export async function modBadgeResponseForRoute(slug: string): Promise<Response> {
-  return modBadgeResponse(defaultDb, slug)
-}
+export const configBadgeResponseForRoute = (slug: string) => configBadgeResponse(defaultDb, slug)
+
+export const modBadgeResponseForRoute = (slug: string) => modBadgeResponse(defaultDb, slug)

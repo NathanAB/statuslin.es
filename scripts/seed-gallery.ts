@@ -1,8 +1,8 @@
 import '@/lib/refuse-in-production'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { db } from '@/db'
 import { user } from '@/db/auth-schema'
-import { configs, configVersions, renderJobs } from '@/db/schema'
+import { listings, listingVersions, renderJobs } from '@/db/schema'
 import { E2BSandboxRunner } from '@/render/e2b-runner'
 import { approveVersion } from '@/review/decide'
 import { submitConfig } from '@/submit/submit'
@@ -71,10 +71,10 @@ async function seedGallery(): Promise<void> {
   for (const cfg of SEED_CONFIGS) {
     // Idempotency: skip if a config with this title already exists.
     const existing = await db
-      .select({ slug: configs.slug })
-      .from(configs)
-      .innerJoin(configVersions, eq(configVersions.configId, configs.id))
-      .where(eq(configVersions.title, cfg.title))
+      .select({ slug: listings.slug })
+      .from(listings)
+      .innerJoin(listingVersions, eq(listingVersions.listingId, listings.id))
+      .where(and(eq(listings.kind, 'status_line'), eq(listingVersions.title, cfg.title)))
     if (existing.length > 0) {
       console.log(`[skip] "${cfg.title}" — already exists (slug: ${existing[0]?.slug ?? '?'})`)
       continue
@@ -98,10 +98,7 @@ async function seedGallery(): Promise<void> {
     }
 
     // Check whether the render job succeeded.
-    const [job] = await db
-      .select()
-      .from(renderJobs)
-      .where(eq(renderJobs.configVersionId, versionId))
+    const [job] = await db.select().from(renderJobs).where(eq(renderJobs.versionId, versionId))
     if (!job) {
       console.error(`  [ERROR] Render job not found for version ${versionId} — skipping publish.`)
       continue

@@ -2,51 +2,25 @@ import { useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
-  type ApprovalEmailStatus,
   approveVersionFn,
+  type EmailDeliveryResult,
   REJECTION_REASON_MAX,
-  type RejectionEmailStatus,
   rejectVersionFn,
-  retryApprovalEmailFn,
-  retryRejectionEmailFn,
 } from '@/review/decide'
 import { Button } from '@/ui/button'
 import { Label } from '@/ui/label'
 import { Row, Stack } from '@/ui/layout'
 import { Textarea } from '@/ui/textarea'
 
-function deliveryMessage(delivery: RejectionEmailStatus, retry: boolean): string {
-  if (delivery === 'sent') return retry ? 'Email sent.' : 'Rejected and emailed the author.'
-  if (delivery === 'unavailable') return 'Rejected. The author has no verified email.'
-  if (delivery === 'ambiguous' || delivery === 'sending') {
-    return 'Rejected. Email delivery is unconfirmed; check Resend.'
-  }
-  return 'Rejected. Email delivery failed; retry is available.'
-}
-
-function showDeliveryToast(delivery: RejectionEmailStatus, retry: boolean) {
-  const message = deliveryMessage(delivery, retry)
-  if (delivery === 'sent') toast.success(message)
-  else toast.error(message)
-}
-
-function approvalDeliveryMessage(delivery: ApprovalEmailStatus, retry: boolean): string {
+function showDecisionToast(decision: 'approved' | 'rejected', delivery: EmailDeliveryResult) {
+  const prefix = decision === 'approved' ? 'Approved and published' : 'Rejected'
   if (delivery === 'sent') {
-    return retry ? 'Email sent.' : 'Approved, published, and emailed the author.'
+    toast.success(`${prefix}, and emailed the author.`)
+  } else if (delivery === 'unavailable') {
+    toast.error(`${prefix}. The author has no verified email.`)
+  } else {
+    toast.error(`${prefix}. Email delivery failed.`)
   }
-  if (delivery === 'unavailable') {
-    return 'Approved and published. The author has no verified email.'
-  }
-  if (delivery === 'ambiguous' || delivery === 'sending') {
-    return 'Approved and published. Email delivery is unconfirmed; check Resend.'
-  }
-  return 'Approved and published. Email delivery failed; retry is available.'
-}
-
-function showApprovalDeliveryToast(delivery: ApprovalEmailStatus, retry: boolean) {
-  const message = approvalDeliveryMessage(delivery, retry)
-  if (delivery === 'sent') toast.success(message)
-  else toast.error(message)
 }
 
 export function ReviewDecisionControls({ versionId }: { versionId: string }) {
@@ -73,7 +47,7 @@ export function ReviewDecisionControls({ versionId }: { versionId: string }) {
     setPending(true)
     try {
       const result = await approveVersionFn({ data: { versionId } })
-      showApprovalDeliveryToast(result.delivery, false)
+      showDecisionToast('approved', result.delivery)
       await router.invalidate()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not approve.')
@@ -87,7 +61,7 @@ export function ReviewDecisionControls({ versionId }: { versionId: string }) {
     setPending(true)
     try {
       const result = await rejectVersionFn({ data: { versionId, reason: trimmedReason } })
-      showDeliveryToast(result.delivery, false)
+      showDecisionToast('rejected', result.delivery)
       setRejecting(false)
       await router.invalidate()
     } catch (error) {
@@ -150,55 +124,5 @@ export function ReviewDecisionControls({ versionId }: { versionId: string }) {
         </Button>
       </Row>
     </Stack>
-  )
-}
-
-export function RetryRejectionEmailButton({ versionId }: { versionId: string }) {
-  const router = useRouter()
-  const [pending, setPending] = useState(false)
-
-  async function retry() {
-    if (pending) return
-    setPending(true)
-    try {
-      const result = await retryRejectionEmailFn({ data: { versionId } })
-      showDeliveryToast(result.delivery, true)
-      await router.invalidate()
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not retry email.')
-    } finally {
-      setPending(false)
-    }
-  }
-
-  return (
-    <Button type="button" onClick={retry} disabled={pending}>
-      {pending ? 'Sending…' : 'Retry email'}
-    </Button>
-  )
-}
-
-export function RetryApprovalEmailButton({ versionId }: { versionId: string }) {
-  const router = useRouter()
-  const [pending, setPending] = useState(false)
-
-  async function retry() {
-    if (pending) return
-    setPending(true)
-    try {
-      const result = await retryApprovalEmailFn({ data: { versionId } })
-      showApprovalDeliveryToast(result.delivery, true)
-      await router.invalidate()
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not retry email.')
-    } finally {
-      setPending(false)
-    }
-  }
-
-  return (
-    <Button type="button" onClick={retry} disabled={pending}>
-      {pending ? 'Sending…' : 'Retry email'}
-    </Button>
   )
 }

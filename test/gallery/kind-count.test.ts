@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { kindCount } from '@/gallery/kind-count'
+import { kindCount } from '@/gallery/facets'
 
 describe('kindCount', () => {
   it('names both kinds when both are present', () => {

@@ -18,7 +18,7 @@ beforeAll(async () => {
   await db.insert(schema.user).values({ id: 'ada', name: 'Ada', email: 'ada@test.com' })
 })
 beforeEach(async () => {
-  await db.delete(schema.mods)
+  await db.delete(schema.listings)
 })
 afterAll(async () => {
   await close()
@@ -47,9 +47,9 @@ async function pendingMod(slug: string, status: 'pending' | 'rejected' = 'pendin
 
 const stepsOf = async (versionId: string) => {
   const [row] = await db
-    .select({ inputSteps: schema.modVersions.inputSteps })
-    .from(schema.modVersions)
-    .where(eq(schema.modVersions.id, versionId))
+    .select({ inputSteps: schema.listingVersions.inputSteps })
+    .from(schema.listingVersions)
+    .where(eq(schema.listingVersions.id, versionId))
   return row?.inputSteps
 }
 

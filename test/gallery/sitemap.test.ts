@@ -32,9 +32,10 @@ describe('getPublishedSlugsForSitemap', () => {
   it('returns only current-version published configs with reviewedAt or createdAt fallback', async () => {
     const reviewed = await insertConfig('reviewed-current', 'published', '2026-01-01')
     const [reviewedVersion] = await db
-      .insert(schema.configVersions)
+      .insert(schema.listingVersions)
       .values({
-        configId: reviewed.id,
+        listingId: reviewed.id,
+        kind: 'status_line',
         versionNumber: 1,
         title: 'reviewed-current',
         source: 'echo reviewed',
@@ -47,9 +48,10 @@ describe('getPublishedSlugsForSitemap', () => {
       reviewedAt: new Date('2026-04-05T12:00:00Z'),
     })
     const [notCurrent] = await db
-      .insert(schema.configVersions)
+      .insert(schema.listingVersions)
       .values({
-        configId: reviewed.id,
+        listingId: reviewed.id,
+        kind: 'status_line',
         versionNumber: 2,
         title: 'reviewed-current',
         source: 'echo not current',
@@ -65,9 +67,10 @@ describe('getPublishedSlugsForSitemap', () => {
 
     const fallback = await insertConfig('created-fallback', 'published', '2026-03-03')
     const [fallbackVersion] = await db
-      .insert(schema.configVersions)
+      .insert(schema.listingVersions)
       .values({
-        configId: fallback.id,
+        listingId: fallback.id,
+        kind: 'status_line',
         versionNumber: 1,
         title: 'created-fallback',
         source: 'echo fallback',
@@ -80,9 +83,10 @@ describe('getPublishedSlugsForSitemap', () => {
 
     const draft = await insertConfig('draft-hidden', 'draft', '2026-06-01')
     const [draftVersion] = await db
-      .insert(schema.configVersions)
+      .insert(schema.listingVersions)
       .values({
-        configId: draft.id,
+        listingId: draft.id,
+        kind: 'status_line',
         versionNumber: 1,
         title: 'draft-hidden',
         source: 'echo draft',
@@ -97,13 +101,6 @@ describe('getPublishedSlugsForSitemap', () => {
     await setCurrentVersion(draft.id, draftVersion!.id)
 
     await insertConfig('orphan-hidden', 'published', '2026-07-01')
-    await db.insert(schema.configs).values({
-      slug: 'unknown-current-hidden',
-      authorId: 'u1',
-      status: 'published',
-      currentVersionId: '11111111-1111-4111-8111-111111111111',
-      createdAt: new Date('2026-08-01T00:00:00Z'),
-    })
 
     const rows = await getPublishedSlugsForSitemap(db)
     expect(rows).toEqual([
@@ -113,10 +110,11 @@ describe('getPublishedSlugsForSitemap', () => {
   })
 })
 
-async function insertConfig(slug: string, status: string, createdDate: string) {
+async function insertConfig(slug: string, status: schema.ListingStatus, createdDate: string) {
   const [config] = await db
-    .insert(schema.configs)
+    .insert(schema.listings)
     .values({
+      kind: 'status_line',
       slug,
       authorId: 'u1',
       status,
@@ -126,6 +124,9 @@ async function insertConfig(slug: string, status: string, createdDate: string) {
   return config!
 }
 
-async function setCurrentVersion(configId: string, currentVersionId: string) {
-  await db.update(schema.configs).set({ currentVersionId }).where(eq(schema.configs.id, configId))
+async function setCurrentVersion(listingId: string, currentVersionId: string) {
+  await db
+    .update(schema.listings)
+    .set({ currentVersionId })
+    .where(eq(schema.listings.id, listingId))
 }

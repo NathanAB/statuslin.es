@@ -2,7 +2,6 @@ import { cva } from 'class-variance-authority'
 import type { LucideIcon } from 'lucide-react'
 import { RadioGroup } from 'radix-ui'
 import { useId } from 'react'
-import { cn } from '@/lib/cn'
 import { FOCUS_RING } from '@/ui/focus-ring'
 
 const root = cva('', {
@@ -36,24 +35,6 @@ const item = cva(
   },
 )
 
-// `rise`: the hero picker's rows follow its own entrance in, 45ms apart, as the prototype's do.
-// They fade as they rise: small rows, not the page's largest paint, and without the fade each would
-// hang below its tile while it waits its turn.
-// Timed through tw-animate's own variables: Tailwind's `duration-*` and `delay-*` would also time
-// each row's transitions, holding a pick back by its entrance delay.
-const RISE =
-  'motion-safe:animate-in motion-safe:fade-in-1 motion-safe:slide-in-from-bottom-7 motion-safe:animation-duration-900 motion-safe:ease-settle motion-safe:fill-mode-backwards'
-const RISE_DELAYS = [
-  '[--tw-animation-delay:420ms]',
-  '[--tw-animation-delay:465ms]',
-  '[--tw-animation-delay:510ms]',
-  '[--tw-animation-delay:555ms]',
-  '[--tw-animation-delay:600ms]',
-  '[--tw-animation-delay:645ms]',
-  '[--tw-animation-delay:690ms]',
-  '[--tw-animation-delay:735ms]',
-]
-
 /** A tray choice: its icon, if any, then its label. */
 function TrayLabel({ label, icon: Icon }: { label: string; icon?: LucideIcon | undefined }) {
   return (
@@ -78,14 +59,12 @@ export function ChoiceGroup<T extends string>({
   value,
   onValueChange,
   look,
-  rise = false,
 }: {
   labelledBy: string
   options: readonly { value: T; label: string; detail?: string; icon?: LucideIcon }[]
   value: T
   onValueChange: (value: T) => void
   look: 'list' | 'tray' | 'cards'
-  rise?: boolean
 }) {
   const id = useId()
   return (
@@ -96,14 +75,11 @@ export function ChoiceGroup<T extends string>({
       loop
       className={root({ look })}
     >
-      {options.map((option, i) => (
+      {options.map((option) => (
         <RadioGroup.Item
           key={option.value}
           value={option.value}
-          className={cn(
-            item({ look }),
-            rise && [RISE, RISE_DELAYS[Math.min(i, RISE_DELAYS.length - 1)]],
-          )}
+          className={item({ look })}
           {...(look === 'cards'
             ? {
                 'aria-labelledby': `${id}-${option.value}`,

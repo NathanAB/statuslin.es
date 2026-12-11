@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import * as schema from '@/db/schema'
+import { createMemoryPreviewStore, legacyPreviewKey } from '@/lib/r2'
 import type { RepoInfo } from '@/mods/github'
 import { getMarketplaceRows } from '@/mods/queries'
 import { MAX_INPUT_STEPS } from '@/render/mods/desktop/drive'
@@ -46,7 +47,7 @@ beforeAll(async () => {
   ;({ db, close } = await openTestDb())
 })
 beforeEach(async () => {
-  await db.delete(schema.mods)
+  await db.delete(schema.listings)
 })
 afterAll(async () => {
   await close()
@@ -135,16 +136,16 @@ const THEMES_LISTING = componentsListing(
 const themesOf = (versionId: string | undefined) =>
   db
     .select({
-      kind: schema.modThemes.kind,
-      key: schema.modThemes.key,
-      name: schema.modThemes.name,
-      window: schema.modThemes.window,
-      usesTerminalColors: schema.modThemes.usesTerminalColors,
-      source: schema.modThemes.source,
+      kind: schema.themes.kind,
+      key: schema.themes.key,
+      name: schema.themes.name,
+      window: schema.themes.window,
+      usesTerminalColors: schema.themes.usesTerminalColors,
+      source: schema.themes.source,
     })
-    .from(schema.modThemes)
-    .where(eq(schema.modThemes.modVersionId, versionId ?? ''))
-    .orderBy(schema.modThemes.key)
+    .from(schema.themes)
+    .where(eq(schema.themes.listingVersionId, versionId ?? ''))
+    .orderBy(schema.themes.key)
 
 const STORED_THEMES = [
   {
@@ -181,21 +182,22 @@ const HONU_LAGOON = {
 const desktopThemesOf = (versionId: string | undefined) =>
   db
     .select({
-      kind: schema.modThemes.kind,
-      key: schema.modThemes.key,
-      name: schema.modThemes.name,
-      window: schema.modThemes.window,
-      source: schema.modThemes.source,
-      switchSteps: schema.modThemes.switchSteps,
+      kind: schema.themes.kind,
+      key: schema.themes.key,
+      name: schema.themes.name,
+      window: schema.themes.window,
+      source: schema.themes.source,
+      switchSteps: schema.themes.switchSteps,
     })
-    .from(schema.modThemes)
+    .from(schema.themes)
     .where(
-      and(eq(schema.modThemes.modVersionId, versionId ?? ''), eq(schema.modThemes.kind, 'desktop')),
+      and(eq(schema.themes.listingVersionId, versionId ?? ''), eq(schema.themes.kind, 'desktop')),
     )
-    .orderBy(schema.modThemes.key)
+    .orderBy(schema.themes.key)
 
-const allMods = () => db.select().from(schema.mods)
-const allVersions = () => db.select().from(schema.modVersions)
+const allMods = () => db.select().from(schema.listings)
+const allVersions = () =>
+  db.select().from(schema.listingVersions).orderBy(schema.listingVersions.versionNumber)
 
 describe('importMods', () => {
   it('lands a clean entry as a draft mod with its first version', async () => {
@@ -218,7 +220,7 @@ describe('importMods', () => {
     })
     const [version] = await allVersions()
     expect(version).toMatchObject({
-      modId: mod?.id,
+      listingId: mod?.id,
       versionNumber: 1,
       repoUrl: 'https://github.com/hellosverre/claude-skins',
       path: '',
@@ -228,8 +230,8 @@ describe('importMods', () => {
       validatedWith: '2.1.296',
       inputSteps: [{ type: 'text', text: '/skin', submit: false }],
     })
-    expect(version?.footprint.events).toContain('ui.render{component=AbovePrompt}')
-    expect(version?.footprint.calls).toContain('$.ui.toast')
+    expect(version?.footprint?.events).toContain('ui.render{component=AbovePrompt}')
+    expect(version?.footprint?.calls).toContain('$.ui.toast')
     expect(mod?.currentVersionId).toBe(version?.id)
   })
 
@@ -282,22 +284,35 @@ describe('importMods', () => {
     const theme = fakes({ validate: THEME_VALIDATE })
     await run([entry({ desktopThemes: [NIGHT_REEF] })], theme)
     const [version] = await allVersions()
-    const before = await db.select().from(schema.modThemes)
+    const before = await db.select().from(schema.themes)
 
     const second = await run([entry({ desktopThemes: [NIGHT_REEF] })], theme)
 
     expect(second.output).toMatch(/unchanged skins/)
-    expect(await db.select().from(schema.modThemes)).toEqual(before)
+    expect(await db.select().from(schema.themes)).toEqual(before)
     expect(await desktopThemesOf(version?.id)).toHaveLength(1)
   })
 
   it('replaces the Desktop themes of an imported commit in place, and their shots go with them', async () => {
     await run([entry({ desktopThemes: [NIGHT_REEF] })], fakes({ validate: THEME_VALIDATE }))
     const [version] = await allVersions()
-    const [reef] = await db.select({ id: schema.modThemes.id }).from(schema.modThemes)
+    const [reef] = await db.select({ id: schema.themes.id }).from(schema.themes)
+    const themeId = reef?.id as string
     await db
-      .insert(schema.modThemeDesktopPreviews)
-      .values({ themeId: reef?.id as string, ...SEEDED_THEME_SHOT })
+      .update(schema.themes)
+      .set({
+        imageKey: legacyPreviewKey('theme', themeId, 'shot'),
+        width: SEEDED_THEME_SHOT.width,
+        height: SEEDED_THEME_SHOT.height,
+        cardImageKey: legacyPreviewKey('theme', themeId, 'card'),
+        cardWidth: SEEDED_THEME_SHOT.cardWidth,
+        cardHeight: SEEDED_THEME_SHOT.cardHeight,
+        lookSignature: SEEDED_THEME_SHOT.lookSignature,
+        desktopVersion: SEEDED_THEME_SHOT.desktopVersion,
+        engineVersion: SEEDED_THEME_SHOT.engineVersion,
+        previewedAt: new Date(),
+      })
+      .where(eq(schema.themes.id, themeId))
     const fixed = { ...NIGHT_REEF, switchSteps: ['/custom-theme Night Reef'] }
 
     const second = await run([entry({ desktopThemes: [fixed, HONU_LAGOON] })])
@@ -309,17 +324,31 @@ describe('importMods', () => {
       { kind: 'desktop', ...HONU_LAGOON, source: null },
       { kind: 'desktop', ...fixed, source: null },
     ])
-    expect(await db.select().from(schema.modThemeDesktopPreviews)).toEqual([])
+    const rows = await db.select({ imageKey: schema.themes.imageKey }).from(schema.themes)
+    expect(rows.filter((r) => r.imageKey !== null)).toEqual([])
   })
 
   it("refuses to change a live version's Desktop themes in place, and keeps its shots", async () => {
     await run([entry({ desktopThemes: [NIGHT_REEF] })], fakes({ validate: THEME_VALIDATE }))
     const [version] = await allVersions()
-    await db.update(schema.mods).set({ status: 'published' })
-    const [reef] = await db.select({ id: schema.modThemes.id }).from(schema.modThemes)
+    await db.update(schema.listings).set({ status: 'published' })
+    const [reef] = await db.select({ id: schema.themes.id }).from(schema.themes)
+    const themeId = reef?.id as string
     await db
-      .insert(schema.modThemeDesktopPreviews)
-      .values({ themeId: reef?.id as string, ...SEEDED_THEME_SHOT })
+      .update(schema.themes)
+      .set({
+        imageKey: legacyPreviewKey('theme', themeId, 'shot'),
+        width: SEEDED_THEME_SHOT.width,
+        height: SEEDED_THEME_SHOT.height,
+        cardImageKey: legacyPreviewKey('theme', themeId, 'card'),
+        cardWidth: SEEDED_THEME_SHOT.cardWidth,
+        cardHeight: SEEDED_THEME_SHOT.cardHeight,
+        lookSignature: SEEDED_THEME_SHOT.lookSignature,
+        desktopVersion: SEEDED_THEME_SHOT.desktopVersion,
+        engineVersion: SEEDED_THEME_SHOT.engineVersion,
+        previewedAt: new Date(),
+      })
+      .where(eq(schema.themes.id, themeId))
 
     const second = await run([entry({ desktopThemes: [NIGHT_REEF, HONU_LAGOON] })])
 
@@ -330,7 +359,8 @@ describe('importMods', () => {
     expect(await desktopThemesOf(version?.id)).toEqual([
       { kind: 'desktop', ...NIGHT_REEF, source: null },
     ])
-    expect(await db.select().from(schema.modThemeDesktopPreviews)).toHaveLength(1)
+    const rows = await db.select({ imageKey: schema.themes.imageKey }).from(schema.themes)
+    expect(rows.filter((r) => r.imageKey !== null)).toHaveLength(1)
   })
 
   it('reads stored Desktop themes as unchanged whatever order the database returns them in', () => {
@@ -503,7 +533,7 @@ describe('importMods', () => {
 
   it('adds a re-pinned entry as the next version of its mod and leaves the current one live', async () => {
     await run([entry()])
-    await db.update(schema.mods).set({ status: 'published' })
+    await db.update(schema.listings).set({ status: 'published' })
     const [before] = await allMods()
     const newSha = 'd'.repeat(40)
     const inputSteps = [{ type: 'text', text: '/skin dark', submit: false }]
@@ -526,7 +556,7 @@ describe('importMods', () => {
       [1, SHA],
       [2, newSha],
     ])
-    expect(versions[1]).toMatchObject({ modId: before?.id, pluginVersion: '1.5.0', inputSteps })
+    expect(versions[1]).toMatchObject({ listingId: before?.id, pluginVersion: '1.5.0', inputSteps })
   })
 
   it('refuses a re-pin with declared Desktop themes not marked as checked at the new commit', async () => {
@@ -621,7 +651,7 @@ describe('importMods', () => {
     const { output } = await run([entry({ commitSha: 'e'.repeat(40) })])
 
     expect(output).toMatch(/^imported skins-hellosverre v1/)
-    expect((await allVersions()).filter((v) => v.modId === submitted?.id)).toHaveLength(1)
+    expect((await allVersions()).filter((v) => v.listingId === submitted?.id)).toHaveLength(1)
   })
 
   it("imports a curated entry whose commit a user's submission already pins, as its own mod", async () => {
@@ -630,7 +660,10 @@ describe('importMods', () => {
       .values({ id: 'ada', name: 'Ada', email: 'ada@test.com' })
       .onConflictDoNothing()
     const submittedId = await addMod(db, 'skins-3f9a2c', 'draft')
-    await db.update(schema.mods).set({ pluginName: 'skins' }).where(eq(schema.mods.id, submittedId))
+    await db
+      .update(schema.listings)
+      .set({ pluginName: 'skins' })
+      .where(eq(schema.listings.id, submittedId))
     const versionId = await addVersion(db, submittedId, {
       commitSha: SHA,
       versionNumber: 1,
@@ -645,7 +678,8 @@ describe('importMods', () => {
   })
 
   it('names a new mod <name>-<owner> when another mod already has its name as a slug', async () => {
-    await db.insert(schema.mods).values({
+    await db.insert(schema.listings).values({
+      kind: 'mod',
       slug: 'skins',
       pluginName: 'skin-pack',
       title: 'Skin Pack',
@@ -657,14 +691,15 @@ describe('importMods', () => {
     expect(exitCode).toBe(0)
     const [mod] = await db
       .select()
-      .from(schema.mods)
-      .where(eq(schema.mods.slug, 'skins-hellosverre'))
+      .from(schema.listings)
+      .where(eq(schema.listings.slug, 'skins-hellosverre'))
     expect(mod).toMatchObject({ pluginName: 'skins', authorGithub: 'hellosverre' })
   })
 
   it('refuses a plugin whose name and <name>-<owner> are both taken', async () => {
     for (const slug of ['skins', 'skins-hellosverre']) {
-      await db.insert(schema.mods).values({
+      await db.insert(schema.listings).values({
+        kind: 'mod',
         slug,
         pluginName: `${slug}-pack`,
         title: slug,
@@ -734,6 +769,7 @@ describe('importMods', () => {
           fetchPlugin: deps.fetchPlugin,
           recorder: new FakeModRecorder({ baseline, mods: { skins } }),
           desktopRecorder: new FakeDesktopRecorder(),
+          imageStore: createMemoryPreviewStore(),
         },
       )
     const publish = (sha: string, ...flags: string[]) =>

@@ -29,8 +29,9 @@ beforeAll(async () => {
 
   async function seedPublished(slug: string, title: string, sha: string, allTags: string[]) {
     const cfgRows = await db
-      .insert(schema.configs)
+      .insert(schema.listings)
       .values({
+        kind: 'status_line',
         slug,
         authorId: 'u1',
         status: 'published',
@@ -39,23 +40,23 @@ beforeAll(async () => {
       .returning()
     const cfg = cfgRows[0]!
     const verRows = await db
-      .insert(schema.configVersions)
+      .insert(schema.listingVersions)
       .values({
-        configId: cfg.id,
+        listingId: cfg.id,
+        kind: 'status_line',
         versionNumber: 1,
         title,
         description: 'desc',
         source: '#!/usr/bin/env bash\necho hi',
         interpreter: 'bash',
         contentSha256: sha,
-        status: 'approved',
       })
       .returning()
     const ver = verRows[0]!
     await db
-      .update(schema.configs)
+      .update(schema.listings)
       .set({ currentVersionId: ver.id })
-      .where(eq(schema.configs.id, cfg.id))
+      .where(eq(schema.listings.id, cfg.id))
     await storePreviews(db, sha, [
       {
         scenarioKey: 'clean-main',

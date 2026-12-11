@@ -45,7 +45,7 @@ export function SessionStage({
   label: string
   /** `note`: the caption explains a choice that's fixed, so it carries an info mark. */
   /** `caption`: a note beside the choices, or null. */
-  toolbar?: { groups: StageToolbarGroup[]; caption: string | null }
+  toolbar?: { groups: StageToolbarGroup[]; caption: ReactNode }
   transcript: TranscriptLine[]
   view: StageView
   motion: ScreenMotion

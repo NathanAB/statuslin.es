@@ -28,8 +28,9 @@ beforeAll(async () => {
     .onConflictDoNothing()
 
   const [cfg] = await db
-    .insert(schema.configs)
+    .insert(schema.listings)
     .values({
+      kind: 'status_line',
       slug: 'all-tags-recompute',
       authorId: 'u1',
       status: 'draft',
@@ -40,9 +41,10 @@ beforeAll(async () => {
   configId = cfg.id
 
   const [ver] = await db
-    .insert(schema.configVersions)
+    .insert(schema.listingVersions)
     .values({
-      configId: cfg.id,
+      listingId: cfg.id,
+      kind: 'status_line',
       versionNumber: 1,
       title: 'T',
       source: 'console.log("hi")',
@@ -56,7 +58,7 @@ beforeAll(async () => {
   await insertSubmission(db, ver.id, 'u1')
   versionId = ver.id
 
-  await db.insert(schema.renderJobs).values({ configVersionId: ver.id, status: 'done' })
+  await db.insert(schema.renderJobs).values({ versionId: ver.id, status: 'done' })
 })
 
 afterAll(async () => {
@@ -67,9 +69,9 @@ describe('approveVersion → allTags', () => {
   it('materializes curated ∪ derived on publish', async () => {
     await approveVersion(db, versionId, 'admin1')
     const [row] = await db
-      .select({ allTags: schema.configs.allTags })
-      .from(schema.configs)
-      .where(eq(schema.configs.id, configId))
+      .select({ allTags: schema.listings.allTags })
+      .from(schema.listings)
+      .where(eq(schema.listings.id, configId))
     expect(new Set(row?.allTags)).toEqual(
       new Set(['quota', 'node', 'network-access', 'reads-token']),
     )

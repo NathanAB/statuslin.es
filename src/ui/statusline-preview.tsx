@@ -35,7 +35,7 @@ export function StatuslinePreview({
   look?: keyof typeof LOOK
 }) {
   const scroller = useRef<HTMLDivElement>(null)
-  const { overflows, more } = useMoreToTheRight(scroller, look !== 'terminal')
+  const { overflows, more } = useMoreToTheRight(scroller, true)
   return (
     <div data-ui="" className="relative max-w-full min-w-0">
       {/* Inside the terminal, which is one image to a screen reader, an overflowing line must not
@@ -63,7 +63,7 @@ export function StatuslinePreview({
           ))}
         </code>
       </div>
-      {overflows ? (
+      {overflows && look !== 'terminal' ? (
         // Above a gallery row's whole-row link, so it can be pressed inside the row. At the end it
         // stays, marked unavailable, so a keyboard user's focus isn't dropped to the page.
         <button

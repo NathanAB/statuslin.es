@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as schema from '@/db/schema'
+import { legacyPreviewKey, previewImageUrl } from '@/lib/r2'
 import { getModDesktopShot, getModDesktopShotPng } from '@/mods/desktop-shot'
 import {
   addDesktopPreview,
@@ -23,7 +24,7 @@ afterAll(async () => {
   await close()
 })
 beforeEach(async () => {
-  await db.delete(schema.mods)
+  await db.delete(schema.listings)
 })
 
 describe('getModDesktopShot', () => {
@@ -34,9 +35,7 @@ describe('getModDesktopShot', () => {
     expect(await getModDesktopShot(db, 'anywhere')).toEqual({
       kind: 'shot',
       shot: {
-        src: expect.stringMatching(
-          new RegExp(`^/mod-previews/${versionId}/desktop\\.png\\?r=\\d+$`),
-        ),
+        src: previewImageUrl(legacyPreviewKey('mod', versionId, 'shot')),
         width: SEEDED_DESKTOP_SHOT.width,
         height: SEEDED_DESKTOP_SHOT.height,
       },
@@ -73,12 +72,21 @@ describe('getModDesktopShotPng', () => {
   it("returns a published mod's Desktop shot as PNG bytes and CSS size", async () => {
     const { versionId } = await seedMod(db, 'anywhere', 'published', 'a')
     await addDesktopPreview(db, versionId)
-
-    expect(await getModDesktopShotPng(db, 'anywhere')).toEqual({
-      png: SEEDED_DESKTOP_SHOT.png,
-      width: SEEDED_DESKTOP_SHOT.width,
-      height: SEEDED_DESKTOP_SHOT.height,
-    })
+    const key = legacyPreviewKey('mod', versionId, 'shot')
+    vi.stubEnv('R2_PUBLIC_URL', 'https://previews.test')
+    try {
+      const fakeFetch = (async (input: string | URL | Request) => {
+        expect(String(input)).toBe(`https://previews.test/${key}`)
+        return new Response(new Blob([SEEDED_DESKTOP_SHOT.png as BufferSource]), { status: 200 })
+      }) as typeof fetch
+      expect(await getModDesktopShotPng(db, 'anywhere', fakeFetch)).toEqual({
+        png: SEEDED_DESKTOP_SHOT.png,
+        width: SEEDED_DESKTOP_SHOT.width,
+        height: SEEDED_DESKTOP_SHOT.height,
+      })
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('is null for a mod with no shot or no published page', async () => {
@@ -92,8 +100,16 @@ describe('getModDesktopShotPng', () => {
     const { versionId } = await seedMod(db, 'draft', 'draft', 'c')
     await addDesktopPreview(db, versionId)
 
-    for (const slug of ['blank', 'unrendered', 'draft', 'unknown']) {
-      expect(await getModDesktopShotPng(db, slug)).toBeNull()
+    vi.stubEnv('R2_PUBLIC_URL', 'https://previews.test')
+    try {
+      const neverFetch = (async () => {
+        throw new Error('should not fetch')
+      }) as unknown as typeof fetch
+      for (const slug of ['blank', 'unrendered', 'draft', 'unknown']) {
+        expect(await getModDesktopShotPng(db, slug, neverFetch)).toBeNull()
+      }
+    } finally {
+      vi.unstubAllEnvs()
     }
   })
 })
