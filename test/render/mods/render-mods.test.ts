@@ -1,6 +1,7 @@
-import { eq } from 'drizzle-orm'
+import { and, eq, isNotNull } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import * as schema from '@/db/schema'
+import { contentAddressedPreviewKey, createMemoryPreviewStore } from '@/lib/r2'
 import type { InputStep } from '@/mods/curation'
 import { MOD_SCENARIO_KEY } from '@/mods/queries'
 import { RECORDING_MAX_ROW_BYTES } from '@/render/mods/bound-recording'
@@ -39,7 +40,7 @@ beforeAll(async () => {
   ;({ db, close } = await openTestDb())
 })
 beforeEach(async () => {
-  await db.delete(schema.mods)
+  await db.delete(schema.listings)
 })
 afterAll(async () => {
   await close()
@@ -76,9 +77,9 @@ async function seedMod(
     path,
   })
   await db
-    .update(schema.modVersions)
+    .update(schema.listingVersions)
     .set({ inputSteps, terminal })
-    .where(eq(schema.modVersions.id, versionId))
+    .where(eq(schema.listingVersions.id, versionId))
   await setCurrentVersion(db, modId, versionId)
   return versionId
 }
@@ -86,30 +87,40 @@ async function seedMod(
 async function storedPreviews(versionId: string) {
   return db
     .select({
-      scenarioKey: schema.modPreviews.scenarioKey,
-      segments: schema.modPreviews.segments,
-      claudeCodeVersion: schema.modPreviews.claudeCodeVersion,
+      scenarioKey: schema.listingPreviews.scenarioKey,
+      segments: schema.listingPreviews.segments,
+      claudeCodeVersion: schema.listingPreviews.claudeCodeVersion,
     })
-    .from(schema.modPreviews)
-    .where(eq(schema.modPreviews.modVersionId, versionId))
+    .from(schema.listingPreviews)
+    .where(
+      and(
+        eq(schema.listingPreviews.listingVersionId, versionId),
+        eq(schema.listingPreviews.surface, 'terminal'),
+      ),
+    )
 }
 
 async function storedDesktopPreviews(versionId: string) {
   return db
     .select({
-      scenarioKey: schema.modDesktopPreviews.scenarioKey,
-      kind: schema.modDesktopPreviews.kind,
-      png: schema.modDesktopPreviews.png,
-      width: schema.modDesktopPreviews.width,
-      height: schema.modDesktopPreviews.height,
-      cardPng: schema.modDesktopPreviews.cardPng,
-      cardWidth: schema.modDesktopPreviews.cardWidth,
-      cardHeight: schema.modDesktopPreviews.cardHeight,
-      desktopVersion: schema.modDesktopPreviews.desktopVersion,
-      engineVersion: schema.modDesktopPreviews.engineVersion,
+      scenarioKey: schema.listingPreviews.scenarioKey,
+      kind: schema.listingPreviews.desktopKind,
+      imageKey: schema.listingPreviews.imageKey,
+      width: schema.listingPreviews.width,
+      height: schema.listingPreviews.height,
+      cardImageKey: schema.listingPreviews.cardImageKey,
+      cardWidth: schema.listingPreviews.cardWidth,
+      cardHeight: schema.listingPreviews.cardHeight,
+      desktopVersion: schema.listingPreviews.desktopVersion,
+      engineVersion: schema.listingPreviews.engineVersion,
     })
-    .from(schema.modDesktopPreviews)
-    .where(eq(schema.modDesktopPreviews.modVersionId, versionId))
+    .from(schema.listingPreviews)
+    .where(
+      and(
+        eq(schema.listingPreviews.listingVersionId, versionId),
+        eq(schema.listingPreviews.surface, 'desktop'),
+      ),
+    )
 }
 
 function run(
@@ -119,6 +130,7 @@ function run(
 ) {
   const lines: string[] = []
   const tarballs: string[] = []
+  const imageStore = createMemoryPreviewStore()
   const exitCode = renderMods(options, {
     db,
     recorder,
@@ -127,9 +139,10 @@ function run(
       tarballs.push(`${repoUrl}@${commitSha}`)
       return TARBALL
     },
+    imageStore,
     log: (line) => lines.push(line),
   })
-  return { exitCode, lines, tarballs }
+  return { exitCode, lines, tarballs, imageStore }
 }
 
 const modRequests = (requests: RecordRequest[]) =>
@@ -272,7 +285,7 @@ describe('renderMods', () => {
 
   it("renders a mod's newest version beside its current one and leaves the current one live", async () => {
     const currentId = await seedMod('skins', { status: 'published', rendered: true })
-    const [mod] = await db.select({ id: schema.mods.id }).from(schema.mods)
+    const [mod] = await db.select({ id: schema.listings.id }).from(schema.listings)
     const modId = mod?.id as string
     const skippedId = await addVersion(db, modId, {
       commitSha: sha('e'),
@@ -296,7 +309,7 @@ describe('renderMods', () => {
     expect(lines).toContain('rendered skins v3 (not current) in the terminal')
     expect(await storedPreviews(newestId)).toHaveLength(1)
     expect(await storedPreviews(skippedId)).toEqual([])
-    const [after] = await db.select().from(schema.mods)
+    const [after] = await db.select().from(schema.listings)
     expect(after?.currentVersionId).toBe(currentId)
   })
 
@@ -491,10 +504,10 @@ const CARD_PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
 const SHOT = { png: PNG, width: 790, height: 52, card: { png: CARD_PNG, width: 790, height: 40 } }
 /** SHOT as its row stores it. */
 const STORED_SHOT = {
-  png: PNG,
+  imageKey: contentAddressedPreviewKey(PNG),
   width: 790,
   height: 52,
-  cardPng: CARD_PNG,
+  cardImageKey: contentAddressedPreviewKey(CARD_PNG),
   cardWidth: 790,
   cardHeight: 40,
 }
@@ -502,20 +515,21 @@ const FAKE_DESKTOP = { desktopVersion: '0.0.0-fake', engineVersion: '0.0.0-fake'
 const STORED_NOTHING = {
   scenarioKey: MOD_SCENARIO_KEY,
   kind: 'nothing',
-  png: null,
+  imageKey: null,
   width: null,
   height: null,
-  cardPng: null,
+  cardImageKey: null,
   cardWidth: null,
   cardHeight: null,
   ...FAKE_DESKTOP,
 }
 
 async function seedDesktopShot(versionId: string) {
-  await db.insert(schema.modDesktopPreviews).values({
-    modVersionId: versionId,
+  await db.insert(schema.listingPreviews).values({
+    listingVersionId: versionId,
+    surface: 'desktop',
     scenarioKey: MOD_SCENARIO_KEY,
-    kind: 'shot',
+    desktopKind: 'shot',
     ...STORED_SHOT,
     desktopVersion: '1.0.0',
     engineVersion: '2.1.0',
@@ -540,7 +554,7 @@ describe('renderMods in Claude Desktop', () => {
   it('stores a shot with its PNG, its card PNG, their CSS sizes and the versions', async () => {
     const versionId = await seedMod('token-weather')
 
-    const { exitCode, lines } = run(
+    const { exitCode, lines, imageStore } = run(
       terminal(),
       {},
       new FakeDesktopRecorder({ 'token-weather': SHOT }),
@@ -550,6 +564,8 @@ describe('renderMods in Claude Desktop', () => {
     expect(await storedDesktopPreviews(versionId)).toEqual([
       { scenarioKey: MOD_SCENARIO_KEY, kind: 'shot', ...STORED_SHOT, ...FAKE_DESKTOP },
     ])
+    expect(await imageStore.getPng(STORED_SHOT.imageKey)).toEqual(PNG)
+    expect(await imageStore.getPng(STORED_SHOT.cardImageKey)).toEqual(CARD_PNG)
     expect(lines).toEqual([
       'rendered token-weather in the terminal',
       'rendered token-weather in Claude Desktop',
@@ -635,13 +651,18 @@ const NORD_PREVIEW = {
 async function storedThemePreviews(versionId: string) {
   const rows = await db
     .select({
-      key: schema.modThemes.key,
-      segments: schema.modThemePreviews.segments,
-      claudeCodeVersion: schema.modThemePreviews.claudeCodeVersion,
+      key: schema.themes.key,
+      segments: schema.themes.terminalSegments,
+      claudeCodeVersion: schema.themes.claudeCodeVersion,
     })
-    .from(schema.modThemes)
-    .innerJoin(schema.modThemePreviews, eq(schema.modThemePreviews.themeId, schema.modThemes.id))
-    .where(eq(schema.modThemes.modVersionId, versionId))
+    .from(schema.themes)
+    .where(
+      and(
+        eq(schema.themes.listingVersionId, versionId),
+        eq(schema.themes.kind, 'terminal'),
+        isNotNull(schema.themes.terminalSegments),
+      ),
+    )
   return Object.fromEntries(rows.map(({ key, ...preview }) => [key, preview]))
 }
 
@@ -866,30 +887,32 @@ describe('renderMods for the themes a plugin carries', () => {
 async function storedThemeShots(versionId: string) {
   return db
     .select({
-      key: schema.modThemes.key,
-      png: schema.modThemeDesktopPreviews.png,
-      width: schema.modThemeDesktopPreviews.width,
-      height: schema.modThemeDesktopPreviews.height,
-      cardPng: schema.modThemeDesktopPreviews.cardPng,
-      cardWidth: schema.modThemeDesktopPreviews.cardWidth,
-      cardHeight: schema.modThemeDesktopPreviews.cardHeight,
-      desktopVersion: schema.modThemeDesktopPreviews.desktopVersion,
-      engineVersion: schema.modThemeDesktopPreviews.engineVersion,
+      key: schema.themes.key,
+      imageKey: schema.themes.imageKey,
+      width: schema.themes.width,
+      height: schema.themes.height,
+      cardImageKey: schema.themes.cardImageKey,
+      cardWidth: schema.themes.cardWidth,
+      cardHeight: schema.themes.cardHeight,
+      desktopVersion: schema.themes.desktopVersion,
+      engineVersion: schema.themes.engineVersion,
     })
-    .from(schema.modThemes)
-    .innerJoin(
-      schema.modThemeDesktopPreviews,
-      eq(schema.modThemeDesktopPreviews.themeId, schema.modThemes.id),
+    .from(schema.themes)
+    .where(
+      and(
+        eq(schema.themes.listingVersionId, versionId),
+        eq(schema.themes.kind, 'desktop'),
+        isNotNull(schema.themes.imageKey),
+      ),
     )
-    .where(eq(schema.modThemes.modVersionId, versionId))
-    .orderBy(schema.modThemes.key)
+    .orderBy(schema.themes.key)
 }
 
 const STORED_THEME_SHOT = {
-  png: FAKE_THEME_SHOT.png,
+  imageKey: contentAddressedPreviewKey(FAKE_THEME_SHOT.png),
   width: FAKE_THEME_SHOT.width,
   height: FAKE_THEME_SHOT.height,
-  cardPng: FAKE_THEME_SHOT.card.png,
+  cardImageKey: contentAddressedPreviewKey(FAKE_THEME_SHOT.card.png),
   cardWidth: FAKE_THEME_SHOT.card.width,
   cardHeight: FAKE_THEME_SHOT.card.height,
   ...FAKE_DESKTOP,
@@ -985,9 +1008,9 @@ describe('renderMods for the Desktop themes a mod sets', () => {
   async function seedThemeMod(slug = 'theme-examples') {
     const versionId = await seedMod(slug, { path: 'plugins/theme-examples' })
     await db
-      .update(schema.modVersions)
+      .update(schema.listingVersions)
       .set({ footprint: SETS_THEME })
-      .where(eq(schema.modVersions.id, versionId))
+      .where(eq(schema.listingVersions.id, versionId))
     return versionId
   }
 
@@ -1001,7 +1024,7 @@ describe('renderMods for the Desktop themes a mod sets', () => {
     })
     const desktopRecorder = new FakeDesktopRecorder()
 
-    const { exitCode, lines } = run(terminal(), {}, desktopRecorder)
+    const { exitCode, lines, imageStore } = run(terminal(), {}, desktopRecorder)
 
     expect(await exitCode).toBe(0)
     const mod = {
@@ -1018,6 +1041,10 @@ describe('renderMods for the Desktop themes a mod sets', () => {
       { key: 'honu-lagoon', ...STORED_THEME_SHOT },
       { key: 'night-reef', ...STORED_THEME_SHOT },
     ])
+    expect(await imageStore.getPng(STORED_THEME_SHOT.imageKey)).toEqual(FAKE_THEME_SHOT.png)
+    expect(await imageStore.getPng(STORED_THEME_SHOT.cardImageKey)).toEqual(
+      FAKE_THEME_SHOT.card.png,
+    )
     expect(lines).toContain('rendered theme-examples theme honu-lagoon in Claude Desktop')
     expect(lines).toContain('rendered theme-examples theme night-reef in Claude Desktop')
   })

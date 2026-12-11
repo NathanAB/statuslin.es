@@ -19,8 +19,9 @@ const CONTENT: ConfigPageCopy = {
 
 async function seedConfig(slug: string, generatedContent: unknown): Promise<void> {
   const [config] = await db
-    .insert(schema.configs)
+    .insert(schema.listings)
     .values({
+      kind: 'status_line',
       slug,
       authorId: 'u1',
       status: 'published',
@@ -28,23 +29,23 @@ async function seedConfig(slug: string, generatedContent: unknown): Promise<void
     .returning()
   if (!config) throw new Error('config seed failed')
   const [version] = await db
-    .insert(schema.configVersions)
+    .insert(schema.listingVersions)
     .values({
-      configId: config.id,
+      listingId: config.id,
+      kind: 'status_line',
       versionNumber: 1,
       title: `Config ${slug}`,
       source: 'echo hi',
       interpreter: 'bash',
       contentSha256: `sha-${slug}`,
-      status: 'approved',
       generatedContent,
     })
     .returning()
   if (!version) throw new Error('version seed failed')
   await db
-    .update(schema.configs)
+    .update(schema.listings)
     .set({ currentVersionId: version.id })
-    .where(eq(schema.configs.id, config.id))
+    .where(eq(schema.listings.id, config.id))
 }
 
 beforeAll(async () => {

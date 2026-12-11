@@ -51,7 +51,7 @@ afterAll(async () => {
   await close()
 })
 beforeEach(async () => {
-  await db.delete(schema.configs)
+  await db.delete(schema.listings)
   captureServerEvent.mockClear()
   captureServerException.mockClear()
 })
@@ -77,7 +77,7 @@ async function jobStatus(versionId: string): Promise<string | undefined> {
   const [job] = await db
     .select()
     .from(schema.renderJobs)
-    .where(eq(schema.renderJobs.configVersionId, versionId))
+    .where(eq(schema.renderJobs.versionId, versionId))
   return job?.status
 }
 
@@ -104,7 +104,7 @@ describe('triggerRenderDrain', () => {
     await db
       .update(schema.renderJobs)
       .set({ status: 'running', startedAt: new Date(Date.now() - STALE_RUNNING_JOB_MS - 1000) })
-      .where(eq(schema.renderJobs.configVersionId, versionId))
+      .where(eq(schema.renderJobs.versionId, versionId))
 
     triggerRenderDrain()
 

@@ -42,14 +42,14 @@ afterAll(async () => {
 // Each test submits as the shared author 'u1'; clear configs between tests so the per-author
 // rate limit doesn't accumulate across them (cascades to versions, render jobs, votes, copies).
 beforeEach(async () => {
-  await db.delete(schema.configs)
+  await db.delete(schema.listings)
 })
 
 async function jobRow(versionId: string) {
   const [job] = await db
     .select()
     .from(schema.renderJobs)
-    .where(eq(schema.renderJobs.configVersionId, versionId))
+    .where(eq(schema.renderJobs.versionId, versionId))
   return job
 }
 
@@ -79,7 +79,7 @@ describe('requeueStaleJobs', () => {
     await db
       .update(schema.renderJobs)
       .set({ status: 'running', startedAt })
-      .where(eq(schema.renderJobs.configVersionId, versionId))
+      .where(eq(schema.renderJobs.versionId, versionId))
     return versionId
   }
 
@@ -130,7 +130,7 @@ describe('requeueStaleJobs', () => {
     await db
       .update(schema.renderJobs)
       .set({ attempts: MAX_RENDER_ATTEMPTS - 1 })
-      .where(eq(schema.renderJobs.configVersionId, versionId))
+      .where(eq(schema.renderJobs.versionId, versionId))
 
     await requeueStaleJobs(db)
 
@@ -159,7 +159,7 @@ describe('requeueStaleJobs', () => {
     await db
       .update(schema.renderJobs)
       .set({ status: 'done' })
-      .where(eq(schema.renderJobs.configVersionId, versionId))
+      .where(eq(schema.renderJobs.versionId, versionId))
     expect(await requeueStaleJobs(db)).toBe(0)
     expect(await jobStatus(versionId)).toBe('done')
   })
@@ -176,8 +176,8 @@ describe('processNextRenderJob', () => {
     })
     const verRows = await db
       .select()
-      .from(schema.configVersions)
-      .where(eq(schema.configVersions.id, versionId))
+      .from(schema.listingVersions)
+      .where(eq(schema.listingVersions.id, versionId))
     const ver = verRows[0]
     if (!ver) throw new Error('version row not found')
     const runner = new FakeSandboxRunner({ 'clean-main': { stdout: '\x1b[35mOpus\x1b[0m' } })
@@ -186,12 +186,12 @@ describe('processNextRenderJob', () => {
     const jobRows = await db
       .select()
       .from(schema.renderJobs)
-      .where(eq(schema.renderJobs.configVersionId, versionId))
+      .where(eq(schema.renderJobs.versionId, versionId))
     const job = jobRows[0]
     if (!job) throw new Error('render job row not found')
     expect(job.status).toBe('done')
     expect(job.finishedAt).not.toBeNull()
-    expect(await getPreviews(db, ver.contentSha256)).toHaveLength(8)
+    expect(await getPreviews(db, ver.contentSha256 ?? '')).toHaveLength(8)
   })
   it("keeps the job it is rendering, so another machine's drain doesn't re-queue it", async () => {
     await submitConfig(db, {
@@ -234,7 +234,7 @@ describe('processNextRenderJob', () => {
           await db
             .update(schema.renderJobs)
             .set({ status: 'running', startedAt: reclaimedAt })
-            .where(eq(schema.renderJobs.configVersionId, versionId))
+            .where(eq(schema.renderJobs.versionId, versionId))
           return finish(input)
         },
       }
@@ -264,8 +264,8 @@ describe('processNextRenderJob', () => {
     expect(await jobStatus(versionId)).toBe('done')
     const [ver] = await db
       .select()
-      .from(schema.configVersions)
-      .where(eq(schema.configVersions.id, versionId))
+      .from(schema.listingVersions)
+      .where(eq(schema.listingVersions.id, versionId))
     const previews = await getPreviews(db, ver?.contentSha256 ?? '')
     expect(previews.find((p) => p.scenarioKey === 'clean-main')?.rawStdout).toBe('shown')
   })
@@ -308,7 +308,7 @@ describe('processNextRenderJob', () => {
     const failedJobRows = await db
       .select()
       .from(schema.renderJobs)
-      .where(eq(schema.renderJobs.configVersionId, versionId))
+      .where(eq(schema.renderJobs.versionId, versionId))
     const failedJob = failedJobRows[0]
     if (!failedJob) throw new Error('render job row not found')
     expect(failedJob.status).toBe('failed')
@@ -428,7 +428,7 @@ describe('drainRenderJobs', () => {
     await db
       .update(schema.renderJobs)
       .set({ status: 'running', startedAt: staleStart() })
-      .where(eq(schema.renderJobs.configVersionId, versionId))
+      .where(eq(schema.renderJobs.versionId, versionId))
     expect(await drainRenderJobs(db, new FakeSandboxRunner())).toEqual({ processed: 1, cutOff: 1 })
     expect(await jobStatus(versionId)).toBe('done')
   })

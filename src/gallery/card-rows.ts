@@ -1,4 +1,4 @@
-import { configs, configVersions, user } from '@/db/schema'
+import { listings, listingVersions, user } from '@/db/schema'
 import { type AnsiSegment, INTERPRETERS, type Interpreter } from '@/render/types'
 import type { GalleryCard } from './queries'
 
@@ -6,18 +6,18 @@ const VALID_INTERPRETERS = new Set<Interpreter>(INTERPRETERS)
 
 export const galleryCardSelection = {
   config: {
-    id: configs.id,
-    slug: configs.slug,
-    copyCount: configs.copyCount,
-    allTags: configs.allTags,
+    id: listings.id,
+    slug: listings.slug,
+    copyCount: listings.copyCount,
+    allTags: listings.allTags,
   },
   version: {
-    title: configVersions.title,
-    description: configVersions.description,
-    interpreter: configVersions.interpreter,
-    contentSha256: configVersions.contentSha256,
-    networkHosts: configVersions.networkHosts,
-    readsClaudeToken: configVersions.readsClaudeToken,
+    title: listingVersions.title,
+    description: listingVersions.description,
+    interpreter: listingVersions.interpreter,
+    contentSha256: listingVersions.contentSha256,
+    networkHosts: listingVersions.networkHosts,
+    readsClaudeToken: listingVersions.readsClaudeToken,
   },
   author: {
     name: user.name,
@@ -27,20 +27,19 @@ export const galleryCardSelection = {
 }
 
 type GalleryCardRow = {
-  config: Pick<typeof configs.$inferSelect, 'allTags' | 'copyCount' | 'id' | 'slug'>
+  config: Pick<typeof listings.$inferSelect, 'allTags' | 'copyCount' | 'id' | 'slug'>
   version: Pick<
-    typeof configVersions.$inferSelect,
+    typeof listingVersions.$inferSelect,
     'contentSha256' | 'description' | 'interpreter' | 'networkHosts' | 'readsClaudeToken' | 'title'
   >
   author: Pick<typeof user.$inferSelect, 'image' | 'name' | 'username'> | null
 }
 
-/** Narrows the free-form DB `interpreter` column to the Interpreter union; falls back to 'bash'. */
-export function coerceInterpreter(value: string): Interpreter {
-  return VALID_INTERPRETERS.has(value as Interpreter) ? (value as Interpreter) : 'bash'
+/** Narrows the DB `interpreter` column to the Interpreter union; falls back to 'bash'. */
+export function coerceInterpreter(value: string | null): Interpreter {
+  return value && VALID_INTERPRETERS.has(value as Interpreter) ? (value as Interpreter) : 'bash'
 }
 
-/** Shared row → GalleryCard mapping for the home gallery and facet pages. */
 export function mapCardRows(
   rows: GalleryCardRow[],
   cardPreviews: Map<string, AnsiSegment[]>,
@@ -66,7 +65,9 @@ export function mapCardRow(
           image: row.author.image ?? null,
         }
       : null,
-    preview: cardPreviews.get(row.version.contentSha256) ?? null,
+    preview: row.version.contentSha256
+      ? (cardPreviews.get(row.version.contentSha256) ?? null)
+      : null,
     networkHosts: row.version.networkHosts ?? [],
     readsClaudeToken: row.version.readsClaudeToken ?? false,
     tags: row.config.allTags ?? [],

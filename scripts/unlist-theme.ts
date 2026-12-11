@@ -1,10 +1,10 @@
 import { parseArgs } from 'node:util'
 import { and, desc, eq } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { isPooledUrl } from '@/db/is-pooled'
 import * as schema from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { requireEnv } from '@/lib/env'
 import { terminalLine } from '@/mods/terminal-line'
 
@@ -27,41 +27,43 @@ import { terminalLine } from '@/mods/terminal-line'
  * code 0 when the theme was unlisted, 1 on a missing reason, an unknown mod or theme, or any error.
  */
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
 const USAGE = 'Usage: bun run scripts/unlist-theme.ts <slug> <theme-key> --reason "<why>"'
 
 export async function unlistTheme(
-  db: Db,
+  db: AppDb,
   { slug, key, reason }: { slug: string; key: string; reason: string },
 ): Promise<{ versionNumber: number }> {
   const why = reason.trim()
   if (why === '') throw new Error('give the reason the theme is left out with --reason "<why>"')
   const [version] = await db
-    .select({ id: schema.modVersions.id, versionNumber: schema.modVersions.versionNumber })
-    .from(schema.modVersions)
-    .innerJoin(schema.mods, eq(schema.mods.id, schema.modVersions.modId))
-    .where(eq(schema.mods.slug, slug))
-    .orderBy(desc(schema.modVersions.versionNumber))
+    .select({
+      id: schema.listingVersions.id,
+      versionNumber: schema.listingVersions.versionNumber,
+    })
+    .from(schema.listingVersions)
+    .innerJoin(schema.listings, eq(schema.listings.id, schema.listingVersions.listingId))
+    .where(and(eq(schema.listings.kind, 'mod'), eq(schema.listings.slug, slug)))
+    .orderBy(desc(schema.listingVersions.versionNumber))
     .limit(1)
   if (!version) throw new Error(`no mod with slug "${slug}" has a version`)
-  return db.transaction(async (tx) => {
-    const [theme] = await tx
-      .update(schema.modThemes)
-      .set({ unlistedReason: why })
-      .where(
-        and(
-          eq(schema.modThemes.modVersionId, version.id),
-          eq(schema.modThemes.kind, 'terminal'),
-          eq(schema.modThemes.key, key),
-        ),
-      )
-      .returning({ id: schema.modThemes.id })
-    if (!theme) throw new Error(`no terminal theme "${key}" on ${slug} v${version.versionNumber}`)
-    await tx.delete(schema.modThemePreviews).where(eq(schema.modThemePreviews.themeId, theme.id))
-    return { versionNumber: version.versionNumber }
-  })
+  const [theme] = await db
+    .update(schema.themes)
+    .set({
+      unlistedReason: why,
+      terminalSegments: null,
+      claudeCodeVersion: null,
+      previewedAt: null,
+    })
+    .where(
+      and(
+        eq(schema.themes.listingVersionId, version.id),
+        eq(schema.themes.kind, 'terminal'),
+        eq(schema.themes.key, key),
+      ),
+    )
+    .returning({ id: schema.themes.id })
+  if (!theme) throw new Error(`no terminal theme "${key}" on ${slug} v${version.versionNumber}`)
+  return { versionNumber: version.versionNumber }
 }
 
 async function main(): Promise<number> {
@@ -77,7 +79,7 @@ async function main(): Promise<number> {
   }
   const url = requireEnv('DATABASE_URL')
   const client = postgres(url, isPooledUrl(url) ? { prepare: false } : {})
-  const db = drizzle({ client, schema }) as unknown as Db
+  const db = drizzle({ client, schema }) as unknown as AppDb
   try {
     const { versionNumber } = await unlistTheme(db, { slug, key, reason: values.reason })
     console.log(

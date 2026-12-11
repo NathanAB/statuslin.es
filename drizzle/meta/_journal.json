@@ -372,6 +372,27 @@
       "when": 1795616288600,
       "tag": "0052_mod_themes_unlisted_reason",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796935979890,
+      "tag": "0053_create_unified_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796935984711,
+      "tag": "0054_migrate_legacy_to_unified",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796936044441,
+      "tag": "0055_drop_legacy_tables",
+      "breakpoints": true
     }
   ]
 }

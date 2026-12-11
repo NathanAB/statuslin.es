@@ -1,9 +1,9 @@
 import { and, eq } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { isPooledUrl } from '@/db/is-pooled'
 import * as schema from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { requireEnv } from '@/lib/env'
 import { createGitHub, type GitHub } from '@/mods/github'
 import {
@@ -38,11 +38,8 @@ import { terminalLine } from '@/mods/terminal-line'
  * missing confirmation or any error (slug not found, or mod not in the expected state).
  */
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
 export interface DelistDeps {
-  db: Db
+  db: AppDb
   github: GitHub
   log: (line: string) => void
 }
@@ -52,23 +49,29 @@ const USAGE = `Usage: bun run scripts/delist-mod.ts <slug> [--restore] --confirm
   --restore          with --confirm, put a removed mod back (removed → published) at its current version`
 
 async function transitionStatus(
-  db: Db,
+  db: AppDb,
   slug: string,
   from: schema.ModStatus,
   to: schema.ModStatus,
 ): Promise<void> {
   const [row] = await db
-    .select({ status: schema.mods.status })
-    .from(schema.mods)
-    .where(eq(schema.mods.slug, slug))
+    .select({ status: schema.listings.status })
+    .from(schema.listings)
+    .where(and(eq(schema.listings.kind, 'mod'), eq(schema.listings.slug, slug)))
   if (!row) throw new Error(`no mod found with slug "${slug}"`)
   if (row.status !== from) {
     throw new Error(`mod "${slug}" is ${row.status}, not ${from} — nothing changed`)
   }
   await db
-    .update(schema.mods)
+    .update(schema.listings)
     .set({ status: to })
-    .where(and(eq(schema.mods.slug, slug), eq(schema.mods.status, from)))
+    .where(
+      and(
+        eq(schema.listings.kind, 'mod'),
+        eq(schema.listings.slug, slug),
+        eq(schema.listings.status, from),
+      ),
+    )
 }
 
 async function restore(
@@ -78,12 +81,12 @@ async function restore(
 ): Promise<number> {
   const [mod] = await db
     .select({
-      id: schema.mods.id,
-      status: schema.mods.status,
-      currentVersionId: schema.mods.currentVersionId,
+      id: schema.listings.id,
+      status: schema.listings.status,
+      currentVersionId: schema.listings.currentVersionId,
     })
-    .from(schema.mods)
-    .where(eq(schema.mods.slug, slug))
+    .from(schema.listings)
+    .where(and(eq(schema.listings.kind, 'mod'), eq(schema.listings.slug, slug)))
   if (!mod) throw new Error(`no mod found with slug "${slug}"`)
   if (mod.status !== 'removed') {
     throw new Error(`mod "${slug}" is ${mod.status}, not removed — nothing changed`)
@@ -129,7 +132,7 @@ export async function runDelist(argv: string[], deps: DelistDeps): Promise<numbe
 async function main(): Promise<number> {
   const url = requireEnv('DATABASE_URL')
   const client = postgres(url, isPooledUrl(url) ? { prepare: false } : {})
-  const db = drizzle({ client, schema }) as unknown as Db
+  const db = drizzle({ client, schema }) as unknown as AppDb
   try {
     return await runDelist(process.argv.slice(2), {
       db,

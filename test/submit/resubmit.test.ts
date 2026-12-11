@@ -31,7 +31,7 @@ afterAll(async () => {
 })
 
 beforeEach(async () => {
-  await db.delete(schema.configs)
+  await db.delete(schema.listings)
 })
 
 const original = {
@@ -48,7 +48,7 @@ async function rejectedSubmission() {
   await setReviewState(db, result.versionId, {
     status: 'rejected',
     rejectionReason: 'Remove the updater.',
-    rejectionEmailStatus: 'sent',
+    emailSentAt: new Date(),
   })
   return result
 }
@@ -89,8 +89,8 @@ describe('linked resubmission', () => {
     }
     const configBefore = await db
       .select()
-      .from(schema.configs)
-      .where(eq(schema.configs.id, rejected.configId))
+      .from(schema.listings)
+      .where(eq(schema.listings.id, rejected.configId))
 
     const result = await submitConfig(db, corrected, {
       rejectedVersionId: rejected.versionId,
@@ -98,11 +98,11 @@ describe('linked resubmission', () => {
 
     expect(result).toMatchObject({ configId: rejected.configId, slug: rejected.slug })
     await expect(
-      db.select().from(schema.configs).where(eq(schema.configs.id, rejected.configId)),
+      db.select().from(schema.listings).where(eq(schema.listings.id, rejected.configId)),
     ).resolves.toEqual(configBefore)
     const versions = await selectVersionsWithReview(db)
-      .where(eq(schema.configVersions.configId, rejected.configId))
-      .orderBy(asc(schema.configVersions.versionNumber))
+      .where(eq(schema.listingVersions.listingId, rejected.configId))
+      .orderBy(asc(schema.listingVersions.versionNumber))
     expect(versions).toHaveLength(2)
     expect(versions[0]).toMatchObject({
       id: rejected.versionId,
@@ -133,25 +133,8 @@ describe('linked resubmission', () => {
     const [job] = await db
       .select()
       .from(schema.renderJobs)
-      .where(eq(schema.renderJobs.configVersionId, result.versionId))
+      .where(eq(schema.renderJobs.versionId, result.versionId))
     expect(job?.status).toBe('queued')
-  })
-
-  it('supersedes an unsent rejection email when the corrected version is created', async () => {
-    const rejected = await rejectedSubmission()
-    await setReviewState(db, rejected.versionId, { rejectionEmailStatus: 'failed' })
-
-    await submitConfig(
-      db,
-      { ...original, source: 'echo corrected' },
-      { rejectedVersionId: rejected.versionId },
-    )
-
-    const [version] = await db
-      .select()
-      .from(schema.submissions)
-      .where(eq(schema.submissions.id, rejected.versionId))
-    expect(version?.rejectionEmailStatus).toBe('superseded')
   })
 
   it('rejects another owner and a target that is no longer latest', async () => {
@@ -165,9 +148,10 @@ describe('linked resubmission', () => {
     ).rejects.toMatchObject({ status: 403 })
 
     const [v2] = await db
-      .insert(schema.configVersions)
+      .insert(schema.listingVersions)
       .values({
-        configId: rejected.configId,
+        listingId: rejected.configId,
+        kind: 'status_line',
         versionNumber: 2,
         title: original.title,
         source: 'echo newer',
@@ -176,7 +160,7 @@ describe('linked resubmission', () => {
       })
       .returning()
     await insertSubmission(db, v2!.id, 'owner')
-    await db.insert(schema.renderJobs).values({ configVersionId: v2!.id })
+    await db.insert(schema.renderJobs).values({ versionId: v2!.id })
     await expect(
       submitConfig(db, original, { rejectedVersionId: rejected.versionId }),
     ).rejects.toMatchObject({ status: 409 })
@@ -185,9 +169,9 @@ describe('linked resubmission', () => {
   it('rejects a published config even if its latest version is marked rejected', async () => {
     const rejected = await rejectedSubmission()
     await db
-      .update(schema.configs)
+      .update(schema.listings)
       .set({ status: 'published', currentVersionId: rejected.versionId })
-      .where(eq(schema.configs.id, rejected.configId))
+      .where(eq(schema.listings.id, rejected.configId))
 
     await expect(getResubmissionDraft(db, rejected.slug, 'owner')).rejects.toMatchObject({
       status: 409,
@@ -251,8 +235,8 @@ describe('linked resubmission', () => {
     expect(attempts.filter((attempt) => attempt.status === 'rejected')).toHaveLength(1)
     const versions = await db
       .select()
-      .from(schema.configVersions)
-      .where(eq(schema.configVersions.configId, rejected.configId))
+      .from(schema.listingVersions)
+      .where(eq(schema.listingVersions.listingId, rejected.configId))
     expect(versions).toHaveLength(2)
   })
 
@@ -269,13 +253,13 @@ describe('linked resubmission', () => {
               new Proxy(tx, {
                 get(txTarget, txProp, txReceiver) {
                   if (txProp !== 'insert') return Reflect.get(txTarget, txProp, txReceiver)
-                  return (table: typeof schema.configVersions) => {
-                    if (table !== schema.configVersions) return txTarget.insert(table)
+                  return (table: typeof schema.listingVersions) => {
+                    if (table !== schema.listingVersions) return txTarget.insert(table)
                     return {
-                      values: (row: typeof schema.configVersions.$inferInsert) => ({
+                      values: (row: typeof schema.listingVersions.$inferInsert) => ({
                         returning: async () => {
                           await txTarget
-                            .insert(schema.configVersions)
+                            .insert(schema.listingVersions)
                             .values({ ...row, source: 'echo winner', contentSha256: 'winner' })
                           return txTarget.insert(table).values(row).returning()
                         },

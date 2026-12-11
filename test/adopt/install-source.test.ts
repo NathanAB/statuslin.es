@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { findInstallSource } from '@/adopt/install-source'
-import { configs } from '@/db/schema'
+import { listings } from '@/db/schema'
 import { addPublishedConfig } from '../gallery/seed-configs'
 import { openTestDb, type TestDb } from '../mods/seed-mods'
 
@@ -17,9 +17,9 @@ beforeAll(async () => {
   published = await addPublishedConfig(db, 'meter', { source: 'echo meter', interpreter: 'node' })
   drafted = await addPublishedConfig(db, 'hidden', { status: 'draft' })
   const [row] = await db
-    .select({ versionId: configs.currentVersionId })
-    .from(configs)
-    .where(eq(configs.id, published))
+    .select({ versionId: listings.currentVersionId })
+    .from(listings)
+    .where(eq(listings.id, published))
   publishedVersion = row?.versionId ?? ''
 })
 afterAll(async () => {

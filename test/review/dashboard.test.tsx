@@ -42,7 +42,6 @@ function row(over: {
       status: 'draft',
       authorId: 'u1',
       author: { name: 'Test User', username: 'test', image: null },
-      upvoteCount: 0,
       copyCount: 0,
       createdAt: new Date('2026-06-13T12:00:00Z'),
     },
@@ -59,7 +58,6 @@ function row(over: {
       networkHosts: over.networkHosts ?? [],
       readsClaudeToken: over.readsClaudeToken ?? false,
       rejectionReason: null,
-      rejectionEmailStatus: null,
     },
     renderJob: {
       status: over.status,
@@ -318,7 +316,6 @@ describe('SubmissionCard', () => {
     const rejectedRow = row({ status: 'done', versionStatus: 'rejected' })
     Object.assign(rejectedRow.version, {
       rejectionReason: 'Remove the network updater.',
-      rejectionEmailStatus: 'sent',
     })
 
     const html = renderToStaticMarkup(

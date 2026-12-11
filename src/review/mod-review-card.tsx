@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { ApprovalDetails } from '@/review/dashboard-approval-details'
 import {
   type BadgeVariant,
   PUBLISHED_HEADLINE,
@@ -184,7 +183,6 @@ export function ModReviewCard({ row }: { row: ModReviewRow }) {
         <Footprint label="Calls it makes" entries={version.footprint.calls} />
         <ThemeReviewList themes={row.themes} />
         <RejectionDetails version={version} slug={mod.slug} showActions />
-        <ApprovalDetails version={version} showActions />
         <MetaList items={meta(row)} />
         {pending && row.rendered ? (
           <AnalyticsPrivate>

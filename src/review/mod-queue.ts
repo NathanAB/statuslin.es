@@ -1,25 +1,25 @@
-import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
+import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import {
+  listings,
+  listingVersions,
   type ModFootprint,
   type ModStatus,
-  modDesktopPreviews,
-  modPreviews,
-  mods,
-  modVersions,
   submissions,
   user,
 } from '@/db/schema'
+import type { AppDb } from '@/db/types'
+import { previewImageUrl } from '@/lib/site'
 import { publishGuards } from '@/mods/publish'
-import { desktopPreviewJoin, terminalPreviewJoin, versionIsRendered } from '@/mods/queries'
+import {
+  desktopPreviewJoin,
+  desktopPreviewTable,
+  terminalPreview,
+  terminalPreviewJoin,
+  versionIsRendered,
+} from '@/mods/queries'
 import type { AnsiSegment } from '@/render/types'
-import { adminModDesktopPreviewPath } from './mod-desktop-preview'
 import { getReviewThemes, type ReviewTheme } from './theme-review'
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
-/** A mod version's source, as a reviewer reads it. */
 export interface ModReviewVersion {
   id: string
   versionNumber: number
@@ -31,7 +31,6 @@ export interface ModReviewVersion {
   footprint: ModFootprint
 }
 
-/** A submitted mod version on /admin. */
 export interface ModReviewRow {
   mod: {
     id: string
@@ -43,56 +42,72 @@ export interface ModReviewRow {
     authorGithub: string
   }
   version: ModReviewVersion & {
-    /** The submission's review status. */
     status: string
     createdAt: Date
     rejectionReason: string | null
-    rejectionEmailStatus: string | null
-    approvalEmailStatus: string | null
   }
   submitter: { name: string; username: string | null; image: string | null } | null
-  /** Rendered on both surfaces, so it can be approved. */
   rendered: boolean
-  /** The terminal preview: null before it renders, empty when the mod drew nothing there. */
   preview: AnsiSegment[] | null
-  /** Null before it renders. */
   desktop: { kind: 'shot'; src: string; width: number; height: number } | { kind: 'nothing' } | null
-  /** On a pending update: the version live now. */
   live?: ModReviewVersion
-  /** What publish-mod.ts warns about an update: a moved source, a grown footprint, an unchanged version. */
   warnings: string[]
-  /** The themes the version carries, each reviewed on its own. */
   themes: ReviewTheme[]
 }
 
-const UNDELIVERED = ['pending', 'sending', 'failed', 'unavailable', 'ambiguous']
-
 const versionColumns = {
-  id: modVersions.id,
-  versionNumber: modVersions.versionNumber,
-  repoUrl: modVersions.repoUrl,
-  path: modVersions.path,
-  commitSha: modVersions.commitSha,
-  pluginVersion: modVersions.pluginVersion,
-  license: modVersions.license,
-  footprint: modVersions.footprint,
+  id: listingVersions.id,
+  versionNumber: listingVersions.versionNumber,
+  repoUrl: listingVersions.repoUrl,
+  path: listingVersions.path,
+  commitSha: listingVersions.commitSha,
+  pluginVersion: listingVersions.pluginVersion,
+  license: listingVersions.license,
+  footprint: listingVersions.footprint,
 }
 
 type DesktopColumns = {
   kind: 'shot' | 'nothing' | null
+  imageKey: string | null
   width: number | null
   height: number | null
 }
 
-/** The admin-only image for a shot; the public route serves published current versions alone. */
-function desktopFor(versionId: string, desktop: DesktopColumns | null): ModReviewRow['desktop'] {
+function desktopFor(desktop: DesktopColumns | null): ModReviewRow['desktop'] {
   if (desktop?.kind === 'nothing') return { kind: 'nothing' }
-  if (desktop?.kind !== 'shot' || !desktop.width || !desktop.height) return null
-  const src = adminModDesktopPreviewPath(versionId)
-  return { kind: 'shot', src, width: desktop.width, height: desktop.height }
+  if (desktop?.kind !== 'shot' || !desktop.imageKey || !desktop.width || !desktop.height) {
+    return null
+  }
+  return {
+    kind: 'shot',
+    src: previewImageUrl(desktop.imageKey),
+    width: desktop.width,
+    height: desktop.height,
+  }
 }
 
-/** The warnings publish shows; approving checks the refusals itself, against GitHub. */
+function toReviewVersion(row: {
+  id: string
+  versionNumber: number
+  repoUrl: string | null
+  path: string | null
+  commitSha: string | null
+  pluginVersion: string | null
+  license: string | null
+  footprint: ModFootprint | null
+}): ModReviewVersion {
+  return {
+    id: row.id,
+    versionNumber: row.versionNumber,
+    repoUrl: row.repoUrl ?? '',
+    path: row.path ?? '',
+    commitSha: row.commitSha ?? '',
+    pluginVersion: row.pluginVersion,
+    license: row.license,
+    footprint: row.footprint ?? { events: [], calls: [] },
+  }
+}
+
 function updateWarnings(
   row: { mod: ModReviewRow['mod']; version: ModReviewVersion; rendered: boolean },
   live: ModReviewVersion,
@@ -110,59 +125,42 @@ function updateWarnings(
   return guards.filter((guard) => guard.level === 'warn').map((guard) => guard.message)
 }
 
-/**
- * Mod submissions an admin acts on: pending ones, then decided ones whose email hasn't gone out.
- * Curated mods have no submission, so they never appear here.
- */
-export async function getModReviewRows(database: Db): Promise<ModReviewRow[]> {
+export async function getModReviewRows(database: AppDb): Promise<ModReviewRow[]> {
   const rows = await database
     .select({
       mod: {
-        id: mods.id,
-        slug: mods.slug,
-        pluginName: mods.pluginName,
-        title: mods.title,
-        description: mods.description,
-        status: mods.status,
-        authorGithub: mods.authorGithub,
-        currentVersionId: mods.currentVersionId,
+        id: listings.id,
+        slug: listings.slug,
+        pluginName: listings.pluginName,
+        title: listings.title,
+        description: listings.description,
+        status: listings.status,
+        authorGithub: listings.authorGithub,
+        currentVersionId: listings.currentVersionId,
       },
       version: {
         ...versionColumns,
         status: submissions.status,
         createdAt: submissions.createdAt,
         rejectionReason: submissions.rejectionReason,
-        rejectionEmailStatus: submissions.rejectionEmailStatus,
-        approvalEmailStatus: submissions.approvalEmailStatus,
       },
       submitter: { name: user.name, username: user.username, image: user.image },
       rendered: sql<boolean>`${versionIsRendered}`,
-      preview: modPreviews.segments,
+      preview: terminalPreview.segments,
       desktop: {
-        kind: modDesktopPreviews.kind,
-        width: modDesktopPreviews.width,
-        height: modDesktopPreviews.height,
+        kind: desktopPreviewTable.desktopKind,
+        imageKey: desktopPreviewTable.imageKey,
+        width: desktopPreviewTable.width,
+        height: desktopPreviewTable.height,
       },
     })
     .from(submissions)
-    .innerJoin(modVersions, eq(modVersions.id, submissions.modVersionId))
-    .innerJoin(mods, eq(mods.id, modVersions.modId))
+    .innerJoin(listingVersions, eq(listingVersions.id, submissions.id))
+    .innerJoin(listings, eq(listings.id, listingVersions.listingId))
     .leftJoin(user, eq(user.id, submissions.submittedBy))
-    .leftJoin(modPreviews, terminalPreviewJoin)
-    .leftJoin(modDesktopPreviews, desktopPreviewJoin)
-    .where(
-      or(
-        eq(submissions.status, 'pending'),
-        and(
-          eq(submissions.status, 'rejected'),
-          inArray(submissions.rejectionEmailStatus, UNDELIVERED),
-        ),
-        and(
-          eq(submissions.status, 'approved'),
-          inArray(submissions.approvalEmailStatus, UNDELIVERED),
-        ),
-      ),
-    )
+    .leftJoin(terminalPreview, terminalPreviewJoin)
+    .leftJoin(desktopPreviewTable, desktopPreviewJoin)
+    .where(and(eq(submissions.kind, 'mod'), eq(submissions.status, 'pending')))
     .orderBy(desc(submissions.createdAt))
     .limit(50)
   const liveIds = rows.flatMap(({ mod, version }) =>
@@ -174,10 +172,10 @@ export async function getModReviewRows(database: Db): Promise<ModReviewRow[]> {
     liveIds.length > 0
       ? await database
           .select(versionColumns)
-          .from(modVersions)
-          .where(inArray(modVersions.id, liveIds))
+          .from(listingVersions)
+          .where(inArray(listingVersions.id, liveIds))
       : []
-  const liveById = new Map(liveRows.map((version) => [version.id, version]))
+  const liveById = new Map(liveRows.map((version) => [version.id, toReviewVersion(version)]))
   const reviewed = rows.map((row) => ({
     row,
     live:
@@ -192,19 +190,28 @@ export async function getModReviewRows(database: Db): Promise<ModReviewRow[]> {
   return reviewed.map(
     ({
       row: {
-        mod: { currentVersionId, ...mod },
+        mod: { currentVersionId: _current, ...modRaw },
+        version: versionRaw,
         desktop,
-        ...row
+        ...rest
       },
       live,
     }) => {
+      const mod = { ...modRaw, pluginName: modRaw.pluginName ?? modRaw.slug }
+      const version = {
+        ...toReviewVersion(versionRaw),
+        status: versionRaw.status,
+        createdAt: versionRaw.createdAt,
+        rejectionReason: versionRaw.rejectionReason,
+      }
       return {
-        ...row,
+        ...rest,
         mod,
-        desktop: desktopFor(row.version.id, desktop),
+        version,
+        desktop: desktopFor(desktop),
         ...(live ? { live } : {}),
-        warnings: live ? updateWarnings({ ...row, mod }, live) : [],
-        themes: themes.get(row.version.id) ?? [],
+        warnings: live ? updateWarnings({ mod, version, rendered: rest.rendered }, live) : [],
+        themes: themes.get(version.id) ?? [],
       }
     },
   )

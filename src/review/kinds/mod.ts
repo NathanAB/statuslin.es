@@ -1,6 +1,6 @@
 import { and, desc, eq, lt } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
-import { type ModStatus, mods, modVersions, submissions } from '@/db/schema'
+import { listings, listingVersions, type ModStatus, submissions } from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { HttpError } from '@/lib/http'
 import { modPath } from '@/lib/site'
 import type { CommitComparison, GitHub, GitHubSource } from '@/mods/github'
@@ -19,32 +19,28 @@ import {
 import type { ReviewedChange } from '../review-email'
 import type { ApprovalContext, Publish, RejectionContext, ReviewKind } from './kind'
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
-/** What approving a mod asks GitHub. */
 export type ModReviewGitHub = Pick<GitHub, 'commitIsOnDefaultBranch' | 'compareCommits'> &
   Pick<GitHubSource, 'pluginDescription'>
 
 const NOUN = 'mod'
 const NOT_PENDING = 'version not in a reviewable (pending) state'
 
-async function versionMod(database: Db, versionId: string) {
+async function versionMod(database: AppDb, versionId: string) {
   const [row] = await database
     .select({
-      id: mods.id,
-      slug: mods.slug,
-      pluginName: mods.pluginName,
-      authorGithub: mods.authorGithub,
-      title: mods.title,
-      status: mods.status,
-      currentVersionId: mods.currentVersionId,
-      versionNumber: modVersions.versionNumber,
+      id: listings.id,
+      slug: listings.slug,
+      pluginName: listings.pluginName,
+      authorGithub: listings.authorGithub,
+      title: listings.title,
+      status: listings.status,
+      currentVersionId: listings.currentVersionId,
+      versionNumber: listingVersions.versionNumber,
     })
-    .from(modVersions)
-    .innerJoin(mods, eq(mods.id, modVersions.modId))
-    .where(eq(modVersions.id, versionId))
-  return row
+    .from(listingVersions)
+    .innerJoin(listings, eq(listings.id, listingVersions.listingId))
+    .where(and(eq(listingVersions.id, versionId), eq(listings.kind, 'mod')))
+  return row?.pluginName ? { ...row, pluginName: row.pluginName } : undefined
 }
 
 interface ReadMod {
@@ -56,18 +52,16 @@ interface ReadMod {
   currentVersionId: string | null
 }
 
-/**
- * Moves the mod's live pointer to the version, publishing a draft under its marketplace name, and
- * derives its tags from the version's footprint, as approving a status line does. Only while the
- * mod's status and pointer are what the approval checked against; otherwise a 409 says what
- * changed. Writes only through `tx`.
- */
 function publishStep(target: PublishVersion, description: string, read: ReadMod): Publish {
-  return async (tx) => {
+  return async (tx, reviewedAt) => {
     const [mod] = await tx
-      .select({ status: mods.status, currentVersionId: mods.currentVersionId, tags: mods.tags })
-      .from(mods)
-      .where(eq(mods.id, read.id))
+      .select({
+        status: listings.status,
+        currentVersionId: listings.currentVersionId,
+        tags: listings.tags,
+      })
+      .from(listings)
+      .where(eq(listings.id, read.id))
       .for('update')
     if (mod?.status !== read.status || mod.currentVersionId !== read.currentVersionId) {
       const guard =
@@ -76,9 +70,13 @@ function publishStep(target: PublishVersion, description: string, read: ReadMod)
     }
     const slug = read.status === 'draft' ? await marketplaceName(tx, read, target) : read.slug
     await tx
-      .update(mods)
-      .set({ slug, ...publishedRow(target, mod.tags, description) })
-      .where(eq(mods.id, read.id))
+      .update(listings)
+      .set({
+        slug,
+        ...publishedRow(target, mod.tags, description),
+        ...(read.status === 'draft' ? { firstPublishedAt: reviewedAt } : {}),
+      })
+      .where(eq(listings.id, read.id))
   }
 }
 
@@ -91,30 +89,28 @@ async function compareToLive(
   return base ? github.compareCommits(target.repoUrl, base.commitSha, target.commitSha) : null
 }
 
-/** The live version's number, to refuse rolling the mod back to an older one. */
-async function liveVersionNumber(database: Db, liveId: string): Promise<number | undefined> {
+async function liveVersionNumber(database: AppDb, liveId: string): Promise<number | undefined> {
   const [live] = await database
-    .select({ versionNumber: modVersions.versionNumber })
-    .from(modVersions)
-    .where(eq(modVersions.id, liveId))
+    .select({ versionNumber: listingVersions.versionNumber })
+    .from(listingVersions)
+    .where(eq(listingVersions.id, liveId))
   return live?.versionNumber
 }
 
-/** An approval is an update when an earlier version of the mod was approved, so went live. */
 async function approvedChange(
-  database: Db,
+  database: AppDb,
   modId: string,
   versionNumber: number,
 ): Promise<ReviewedChange> {
   const [earlier] = await database
-    .select({ id: modVersions.id })
-    .from(modVersions)
-    .innerJoin(submissions, eq(submissions.modVersionId, modVersions.id))
+    .select({ id: listingVersions.id })
+    .from(listingVersions)
+    .innerJoin(submissions, eq(submissions.id, listingVersions.id))
     .where(
       and(
-        eq(modVersions.modId, modId),
+        eq(listingVersions.listingId, modId),
         eq(submissions.status, 'approved'),
-        lt(modVersions.versionNumber, versionNumber),
+        lt(listingVersions.versionNumber, versionNumber),
       ),
     )
     .limit(1)
@@ -125,9 +121,8 @@ export function modReview(github: ModReviewGitHub): ReviewKind {
   return {
     async prepareApproval(database, versionId) {
       const mod = await versionMod(database, versionId)
-      const [target] = await loadVersions(database, eq(modVersions.id, versionId))
+      const [target] = await loadVersions(database, eq(listingVersions.id, versionId))
       if (!mod || !target) throw new HttpError(409, NOT_PENDING)
-      // A draft already points at its first version; only a published mod has one live.
       const current = mod.status === 'published' ? await loadCurrentVersion(database, mod) : null
       if (current?.id === target.id) {
         throw new HttpError(409, alreadyCurrentGuard(mod.slug, target.commitSha).message)
@@ -151,7 +146,6 @@ export function modReview(github: ModReviewGitHub): ReviewKind {
         target,
         current,
         onDefaultBranch: await github.commitIsOnDefaultBranch(target.repoUrl, target.commitSha),
-        // The file list feeds only a warning, which the /admin card shows with a compare link.
         filesChanged: null,
         comparedToLive: await compareToLive(github, current, target),
       })
@@ -178,10 +172,10 @@ export function modReview(github: ModReviewGitHub): ReviewKind {
       const mod = await versionMod(database, versionId)
       if (!mod || mod.status === 'removed') return null
       const [latest] = await database
-        .select({ id: modVersions.id })
-        .from(modVersions)
-        .where(eq(modVersions.modId, mod.id))
-        .orderBy(desc(modVersions.versionNumber))
+        .select({ id: listingVersions.id })
+        .from(listingVersions)
+        .where(eq(listingVersions.listingId, mod.id))
+        .orderBy(desc(listingVersions.versionNumber))
         .limit(1)
       if (latest?.id !== versionId) return null
       const change: ReviewedChange = mod.status === 'published' ? 'update' : 'submission'

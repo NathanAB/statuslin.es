@@ -14,20 +14,6 @@ import { Wordmark } from '@/ui/wordmark'
 const ROUND_BUTTON =
   'relative size-11 shrink-0 cursor-pointer rounded-full bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden'
 const LINE = 'absolute inset-x-3.5 h-[1.5px] bg-foreground'
-
-// Each row rises into place a beat after the one above. Motion only when the visitor allows it.
-const RISE =
-  'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-8 motion-safe:duration-700 motion-safe:ease-settle motion-safe:fill-mode-both'
-const DELAYS = [
-  'delay-[80ms]',
-  'delay-[140ms]',
-  'delay-[200ms]',
-  'delay-[260ms]',
-  'delay-[320ms]',
-  'delay-[380ms]',
-  'delay-[440ms]',
-  'delay-[500ms]',
-]
 // The width (Tailwind's md) where the header bar takes over from this menu.
 const DESKTOP = '(min-width: 48rem)'
 
@@ -112,7 +98,7 @@ export function SiteMenu({
         <Dialog.Overlay className="bg-background fixed inset-0 z-50 md:hidden" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:animate-in fixed inset-0 z-50 overflow-y-auto px-6 pb-10 md:hidden"
+          className="fixed inset-0 z-50 overflow-y-auto px-6 pb-10 md:hidden"
         >
           <Dialog.Title className="sr-only">Menu</Dialog.Title>
           <div className="flex items-center justify-between py-5.5">
@@ -128,10 +114,8 @@ export function SiteMenu({
           </div>
           <nav aria-label="Site">
             <ul className="mt-10 flex flex-col items-start gap-2">
-              {rows.map((row, i) => (
-                <li key={row.key} className={cn(RISE, DELAYS[Math.min(i, DELAYS.length - 1)])}>
-                  {row}
-                </li>
+              {rows.map((row) => (
+                <li key={row.key}>{row}</li>
               ))}
             </ul>
           </nav>

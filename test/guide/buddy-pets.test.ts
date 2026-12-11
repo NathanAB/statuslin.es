@@ -22,7 +22,7 @@ afterAll(async () => {
   await close()
 })
 beforeEach(async () => {
-  await db.delete(schema.mods)
+  await db.delete(schema.listings)
 })
 
 /** A published mod whose current version adds `commands` as slash commands. */

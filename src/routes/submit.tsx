@@ -19,9 +19,9 @@ import { Heading, Text } from '@/ui/text'
 // /submit opens on the status line form and asks which kind first, so its description names both
 // kinds. Its title says "mod", the word the site uses for both.
 const SUBMIT_PAGE = {
-  title: 'Submit a mod',
+  title: 'Submit a status line or mod',
   description:
-    'Share a Claude Code mod or status line. We review every submission before it goes live.',
+    'Share a Claude Code status line or mod. We render real previews in a sandbox and review every submission before it goes live.',
 }
 const MOD_PAGE = {
   title: 'Submit a mod',
@@ -78,6 +78,7 @@ function Submit() {
     return (
       <SignInPrompt
         title={`Sign in to submit ${data.kind === 'mod' ? 'a mod' : 'a status line or mod'}`}
+        description={data.kind === 'mod' ? MOD_PAGE.description : SUBMIT_PAGE.description}
       />
     )
   }

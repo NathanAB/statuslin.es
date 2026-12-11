@@ -246,3 +246,26 @@ export function tagHref(
     ? { to: '/status-lines/$facet', params: { facet: slug } }
     : { to: '/', search: { tags: slug } }
 }
+
+/** A facet's short name, in its breadcrumb and among the topics: "Git", "Tokens". */
+export function facetTopicName(facet: Facet): string {
+  return tagLabel(facet.chipLabel)
+}
+
+/** A facet page's common questions: its how-to answer first, then its FAQ. */
+export function facetQuestions(facet: Facet): FaqEntry[] {
+  return [...(facet.answer ? [facet.answer] : []), ...(facet.faq ?? [])]
+}
+
+function counted(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`
+}
+
+/** "4 status lines and 1 mod", naming only the kinds present ("2 mods"). */
+export function kindCount(statusLines: number, mods: number): string {
+  const statusLineCount = counted(statusLines, 'status line', 'status lines')
+  const modCount = counted(mods, 'mod', 'mods')
+  if (mods === 0) return statusLineCount
+  if (statusLines === 0) return modCount
+  return `${statusLineCount} and ${modCount}`
+}

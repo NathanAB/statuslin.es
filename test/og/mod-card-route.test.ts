@@ -1,5 +1,5 @@
-import { eq } from 'drizzle-orm'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { and, eq } from 'drizzle-orm'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import * as schema from '@/db/schema'
 import { type ModCardBody, modCard } from '@/og/card'
 import { toElementPng } from '@/og/render'
@@ -24,6 +24,14 @@ let db: TestDb
 let close: () => Promise<void>
 
 beforeAll(async () => {
+  vi.stubEnv('R2_PUBLIC_URL', 'https://previews.test')
+  vi.spyOn(globalThis, 'fetch').mockImplementation(
+    async () =>
+      new Response(new Blob([SEEDED_DESKTOP_SHOT.png as BufferSource]), {
+        status: 200,
+        headers: { 'Content-Type': 'image/png' },
+      }),
+  )
   ;({ db, close } = await openTestDb())
   await seedMod(db, 'meter', 'published', 'a')
   const both = await seedMod(db, 'both', 'published', 'e')
@@ -36,9 +44,14 @@ beforeAll(async () => {
   // A Desktop theme mod: its terminal recording is only Claude Code's error for its hook.
   const crashed = await seedMod(db, 'crashed', 'published', '3')
   await db
-    .update(schema.modPreviews)
+    .update(schema.listingPreviews)
     .set({ segments: HOOK_ERROR_ONLY_PREVIEW })
-    .where(eq(schema.modPreviews.modVersionId, crashed.versionId))
+    .where(
+      and(
+        eq(schema.listingPreviews.listingVersionId, crashed.versionId),
+        eq(schema.listingPreviews.surface, 'terminal'),
+      ),
+    )
   await addDesktopPreview(db, crashed.versionId)
   await seedMod(db, 'draft-mod', 'draft', 'c')
   await seedMod(db, 'removed-mod', 'removed', 'd')
@@ -47,9 +60,9 @@ beforeAll(async () => {
   await addTheme(db, pack.versionId, { key: 'night', name: 'Night' })
   const dawn = await addTheme(db, pack.versionId, { key: 'dawn', name: 'Dawn', window: 'light' })
   await db
-    .update(schema.modThemePreviews)
-    .set({ segments: DAWN_SCREEN })
-    .where(eq(schema.modThemePreviews.themeId, dawn))
+    .update(schema.themes)
+    .set({ terminalSegments: DAWN_SCREEN })
+    .where(eq(schema.themes.id, dawn))
   // Themes and a hooks module: a mod, whose card draws its own terminal preview.
   const mixedId = await addMod(db, 'mixed', 'published')
   const mixed = await addVersion(db, mixedId, {
@@ -61,14 +74,21 @@ beforeAll(async () => {
   await addTheme(db, mixed, { key: 'dawn', name: 'Dawn', window: 'light' })
 })
 afterAll(async () => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   await close()
 })
 
 async function drawsNothingInTheTerminal(versionId: string) {
   await db
-    .update(schema.modPreviews)
+    .update(schema.listingPreviews)
     .set({ segments: [] })
-    .where(eq(schema.modPreviews.modVersionId, versionId))
+    .where(
+      and(
+        eq(schema.listingPreviews.listingVersionId, versionId),
+        eq(schema.listingPreviews.surface, 'terminal'),
+      ),
+    )
 }
 
 const DAWN_SCREEN: AnsiSegment[] = [

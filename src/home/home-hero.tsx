@@ -11,6 +11,7 @@ import { ChoiceGroup } from '@/ui/choice-group'
 import { HeroLayout } from '@/ui/hero-layout'
 import { installsLabel } from '@/ui/install-count'
 import { SessionStage } from '@/ui/session-stage'
+import { StatuslineAnywhereLink } from '@/ui/statusline-anywhere-link'
 import { LiveMessage, VisuallyHidden } from '@/ui/visually-hidden'
 
 /**
@@ -19,7 +20,7 @@ import { LiveMessage, VisuallyHidden } from '@/ui/visually-hidden'
  */
 export const HERO_LEAD = [
   'Track your usage limits, context window, git branch and more.',
-  'Pick a mod and see it in action.',
+  'Pick a status line or mod and see it in action.',
 ] as const
 
 const APPS: readonly { value: HeroApp; label: string; icon: LucideIcon }[] = [
@@ -97,7 +98,14 @@ export function HomeHero({ heading, items }: { heading: ReactNode; items: HeroIt
                 ),
               },
             ],
-            caption: scene.caption,
+            caption:
+              app === 'desktop' && item.kind === 'status-line' ? (
+                <>
+                  Status lines show here through <StatuslineAnywhereLink surface="home_hero" />.
+                </>
+              ) : (
+                scene.caption
+              ),
           }}
           transcript={HERO_TRANSCRIPT}
           view={scene.view}
@@ -111,11 +119,10 @@ export function HomeHero({ heading, items }: { heading: ReactNode; items: HeroIt
       }
       picker={
         <>
-          {/* The sentence above already says "Pick a mod", so the list's name is for screen readers. */}
-          <VisuallyHidden id={pickerId}>Pick a mod</VisuallyHidden>
+          {/* The sentence above already says "Pick a status line or mod", so the list's name is for screen readers. */}
+          <VisuallyHidden id={pickerId}>Pick a status line or mod</VisuallyHidden>
           <ChoiceGroup
             look="list"
-            rise
             labelledBy={pickerId}
             options={items.map((i) => ({
               value: keyOf(i),

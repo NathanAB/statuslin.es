@@ -1,6 +1,8 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import * as schema from '@/db/schema'
+import { STATUS_LINE_DESKTOP_SCENARIO } from '@/gallery/desktop-preview'
+import { contentAddressedPreviewKey, createMemoryPreviewStore } from '@/lib/r2'
 import { STATUSLINE_ANYWHERE_MOD_SLUG } from '@/lib/statusline-anywhere'
 import { FakeDesktopRecorder } from '@/render/mods/desktop/fake-recorder'
 import type { DesktopRecordRequest } from '@/render/mods/desktop/types'
@@ -35,8 +37,7 @@ beforeAll(async () => {
   ;({ db, close } = await openTestDb())
 })
 beforeEach(async () => {
-  await db.delete(schema.configs)
-  await db.delete(schema.mods)
+  await db.delete(schema.listings)
 })
 afterAll(async () => {
   await close()
@@ -63,27 +64,35 @@ async function seedConfig(slug: string, opts: Parameters<typeof addPublishedConf
 async function stored(versionId: string) {
   return db
     .select({
-      kind: schema.configDesktopPreviews.kind,
-      png: schema.configDesktopPreviews.png,
-      width: schema.configDesktopPreviews.width,
-      height: schema.configDesktopPreviews.height,
-      desktopVersion: schema.configDesktopPreviews.desktopVersion,
-      engineVersion: schema.configDesktopPreviews.engineVersion,
-      modCommitSha: schema.configDesktopPreviews.modCommitSha,
-      createdAt: schema.configDesktopPreviews.createdAt,
+      kind: schema.listingPreviews.desktopKind,
+      imageKey: schema.listingPreviews.imageKey,
+      width: schema.listingPreviews.width,
+      height: schema.listingPreviews.height,
+      desktopVersion: schema.listingPreviews.desktopVersion,
+      engineVersion: schema.listingPreviews.engineVersion,
+      modCommitSha: schema.listingPreviews.modCommitSha,
+      createdAt: schema.listingPreviews.createdAt,
     })
-    .from(schema.configDesktopPreviews)
-    .where(eq(schema.configDesktopPreviews.configVersionId, versionId))
+    .from(schema.listingPreviews)
+    .where(
+      and(
+        eq(schema.listingPreviews.listingVersionId, versionId),
+        eq(schema.listingPreviews.surface, 'desktop'),
+        eq(schema.listingPreviews.scenarioKey, STATUS_LINE_DESKTOP_SCENARIO),
+      ),
+    )
 }
 
 async function seedStored(
   versionId: string,
-  row: Partial<typeof schema.configDesktopPreviews.$inferInsert> = {},
+  row: Partial<typeof schema.listingPreviews.$inferInsert> = {},
 ) {
-  await db.insert(schema.configDesktopPreviews).values({
-    configVersionId: versionId,
-    kind: 'shot',
-    png: CARD.png,
+  await db.insert(schema.listingPreviews).values({
+    listingVersionId: versionId,
+    surface: 'desktop',
+    scenarioKey: STATUS_LINE_DESKTOP_SCENARIO,
+    desktopKind: 'shot',
+    imageKey: contentAddressedPreviewKey(CARD.png),
     width: CARD.width,
     height: CARD.height,
     ...VERSIONS,
@@ -96,6 +105,7 @@ async function seedStored(
 function run(recorder: FakeDesktopRecorder, options: { slug?: string; all?: boolean } = {}) {
   const lines: string[] = []
   const tarballs: string[] = []
+  const imageStore = createMemoryPreviewStore()
   const exitCode = renderStatusLineDesktop(options, {
     db,
     desktopRecorder: recorder,
@@ -103,9 +113,10 @@ function run(recorder: FakeDesktopRecorder, options: { slug?: string; all?: bool
       tarballs.push(`${repoUrl}@${commitSha}`)
       return TARBALL
     },
+    imageStore,
     log: (line) => lines.push(line),
   })
-  return { exitCode, lines, tarballs }
+  return { exitCode, lines, tarballs, imageStore }
 }
 
 /** A fake that fails for the named status line sources. */
@@ -126,18 +137,21 @@ describe('renderStatusLineDesktop', () => {
     const versionId = await seedConfig('dracula', { source: 'print("hi")', interpreter: 'python' })
     const recorder = new FakeDesktopRecorder({ 'print("hi")': SHOT }, VERSIONS)
 
-    const { exitCode, lines, tarballs } = run(recorder)
+    const { exitCode, lines, tarballs, imageStore } = run(recorder)
 
     expect(await exitCode).toBe(0)
     const [row] = await stored(versionId)
     expect(row).toMatchObject({
       kind: 'shot',
+      imageKey: contentAddressedPreviewKey(CARD.png),
       width: CARD.width,
       height: CARD.height,
       ...VERSIONS,
       modCommitSha: MOD_SHA,
     })
-    expect(Array.from(row?.png ?? [])).toEqual(Array.from(CARD.png))
+    expect(Array.from((await imageStore.getPng(row?.imageKey ?? '')) ?? [])).toEqual(
+      Array.from(CARD.png),
+    )
     expect(lines).toEqual(['rendered dracula in Claude Desktop'])
     expect(tarballs).toEqual([`${REPO_URL}@${MOD_SHA}`])
   })
@@ -177,7 +191,7 @@ describe('renderStatusLineDesktop', () => {
     const [row] = await stored(versionId)
     expect(row).toMatchObject({
       kind: 'nothing',
-      png: null,
+      imageKey: null,
       width: null,
       height: null,
       ...VERSIONS,

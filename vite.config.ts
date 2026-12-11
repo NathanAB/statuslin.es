@@ -74,12 +74,13 @@ const isTest = !!process.env.VITEST
 // inline <script>/<style>; that nonce wiring is a deferred follow-up. The source list mirrors
 // what the app actually loads: self, GitHub avatars (`user.image`), self-hosted fonts, and
 // data: images.
+const r2Origin = process.env.R2_PUBLIC_URL ? new URL(process.env.R2_PUBLIC_URL).origin : null
 const CSP_REPORT_ONLY = [
   "default-src 'self'",
   "base-uri 'self'",
   "object-src 'none'",
   "frame-ancestors 'none'",
-  `img-src 'self' data: ${GITHUB_AVATARS_ORIGIN}`,
+  `img-src 'self' data: ${GITHUB_AVATARS_ORIGIN}${r2Origin ? ` ${r2Origin}` : ''}`,
   "font-src 'self'",
   "style-src 'self' 'unsafe-inline'", // React inline style attrs (preview colors) + Tailwind
   "script-src 'self' 'unsafe-inline'", // TanStack inline hydration scripts (needs nonces to tighten)
@@ -245,7 +246,6 @@ export default defineConfig(({ mode }) => ({
         'src/review/admin.ts', // needs a live Better Auth session / request headers
         'src/submit/submit-fn.ts', // thin createServerFn wrapper (TanStack server context)
         'src/gallery/functions.ts', // thin createServerFn wrappers (TanStack server context)
-        'src/votes/functions.ts', // thin createServerFn wrapper (TanStack server context)
         'src/adopt/functions.ts', // thin createServerFn wrapper (TanStack server context)
       ],
       // Gate on lines + statements (the metrics that catch under-testing). Function-count

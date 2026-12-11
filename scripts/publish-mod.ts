@@ -1,9 +1,9 @@
 import { and, eq } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { isPooledUrl } from '@/db/is-pooled'
 import * as schema from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { requireEnv } from '@/lib/env'
 import { createGitHub, type GitHub, type GitHubSource } from '@/mods/github'
 import { hasSubmission } from '@/mods/import'
@@ -64,11 +64,8 @@ import { getReviewThemes } from '@/review/theme-review'
  * applying. Exit code 0 on a clean dry run or a publish, 1 on any refusal or error.
  */
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
 export interface PublishDeps {
-  db: Db
+  db: AppDb
   github: GitHub & Pick<GitHubSource, 'readme' | 'pluginDescription'>
   log: (line: string) => void
   writePng: PngWriter
@@ -85,25 +82,25 @@ const submittedGuard = (slug: string): Guard => ({
   message: `"${slug}" was submitted by a user: approve it on /admin`,
 })
 
-async function loadFacts(db: Db, github: PublishDeps['github'], slug: string, sha: string) {
+async function loadFacts(db: AppDb, github: PublishDeps['github'], slug: string, sha: string) {
   const [mod] = await db
     .select({
-      id: schema.mods.id,
-      status: schema.mods.status,
-      currentVersionId: schema.mods.currentVersionId,
+      id: schema.listings.id,
+      status: schema.listings.status,
+      currentVersionId: schema.listings.currentVersionId,
     })
-    .from(schema.mods)
-    .where(eq(schema.mods.slug, slug))
+    .from(schema.listings)
+    .where(and(eq(schema.listings.kind, 'mod'), eq(schema.listings.slug, slug)))
   if (!mod) throw new Error(`no mod found with slug "${slug}"`)
   const [submitted] = await db
-    .select({ id: schema.mods.id })
-    .from(schema.mods)
-    .where(and(eq(schema.mods.id, mod.id), hasSubmission(db)))
+    .select({ id: schema.listings.id })
+    .from(schema.listings)
+    .where(and(eq(schema.listings.id, mod.id), hasSubmission(db)))
   if (submitted) return { refusal: submittedGuard(slug) }
 
   const targets = await loadVersions(
     db,
-    and(eq(schema.modVersions.modId, mod.id), eq(schema.modVersions.commitSha, sha)),
+    and(eq(schema.listingVersions.listingId, mod.id), eq(schema.listingVersions.commitSha, sha)),
   )
   const [target] = targets
   if (!target) throw new Error(`no version of "${slug}" at ${sha}; import it first`)
@@ -138,7 +135,7 @@ function parseArgs(argv: string[]) {
  * both decide what it compared against; otherwise returns the guard that explains what changed.
  */
 async function makeCurrent(
-  db: Db,
+  db: AppDb,
   {
     modId,
     target,
@@ -158,27 +155,29 @@ async function makeCurrent(
   return db.transaction(async (tx) => {
     const [mod] = await tx
       .select({
-        status: schema.mods.status,
-        currentVersionId: schema.mods.currentVersionId,
-        tags: schema.mods.tags,
+        status: schema.listings.status,
+        currentVersionId: schema.listings.currentVersionId,
+        tags: schema.listings.tags,
       })
-      .from(schema.mods)
-      .where(eq(schema.mods.id, modId))
+      .from(schema.listings)
+      .where(eq(schema.listings.id, modId))
       .for('update')
     if (mod?.status !== readStatus || mod.currentVersionId !== readPointerId) {
       return mod?.status === 'removed' ? removedGuard(slug) : currentChangedGuard(slug)
     }
     await tx
-      .update(schema.mods)
-      .set(publishedRow(target, mod.tags, description))
-      .where(eq(schema.mods.id, modId))
+      .update(schema.listings)
+      .set({
+        ...publishedRow(target, mod.tags, description),
+        ...(readStatus === 'draft' ? { firstPublishedAt: new Date() } : {}),
+      })
+      .where(eq(schema.listings.id, modId))
     return null
   })
 }
 
-/** The themes new or changed since the live version, which /admin marks the same way. */
 async function themesSinceLive(
-  db: Db,
+  db: AppDb,
   { modStatus, current, target }: PublishFacts,
 ): Promise<{ liveVersionNumber: number | null; changed: ChangedTheme[] }> {
   const liveId =
@@ -187,9 +186,9 @@ async function themesSinceLive(
   const [themes, [live]] = await Promise.all([
     getReviewThemes(db, [{ id: target.id, liveId }]),
     db
-      .select({ versionNumber: schema.modVersions.versionNumber })
-      .from(schema.modVersions)
-      .where(eq(schema.modVersions.id, liveId)),
+      .select({ versionNumber: schema.listingVersions.versionNumber })
+      .from(schema.listingVersions)
+      .where(eq(schema.listingVersions.id, liveId)),
   ])
   const changed = (themes.get(target.id) ?? []).flatMap(({ kind, key, name, change }) =>
     change === null ? [] : [{ kind, key, name, change }],
@@ -263,7 +262,7 @@ export async function runPublish(argv: string[], deps: PublishDeps): Promise<num
 async function main(): Promise<number> {
   const url = requireEnv('DATABASE_URL')
   const client = postgres(url, isPooledUrl(url) ? { prepare: false } : {})
-  const db = drizzle({ client, schema }) as unknown as Db
+  const db = drizzle({ client, schema }) as unknown as AppDb
   try {
     return await runPublish(process.argv.slice(2), {
       db,

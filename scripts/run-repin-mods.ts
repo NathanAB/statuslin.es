@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { isPooledUrl } from '@/db/is-pooled'
 import * as schema from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { requireEnv } from '@/lib/env'
 import { CURATION_FILE, parseCuration } from '@/mods/curation'
 import { createGitHub } from '@/mods/github'
@@ -47,8 +47,7 @@ import { assertReviewedOnMain, fileOnMain } from './reviewed-on-main'
  * Exit code 0 when every mod published and its copy applied, 1 when a step stopped the run.
  */
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
+type Db = AppDb
 
 const log = (line: string) => console.log(terminalLine(line))
 

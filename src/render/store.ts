@@ -1,41 +1,44 @@
-import { eq } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
-import { previews } from '@/db/schema'
+import { and, eq } from 'drizzle-orm'
+import { listingPreviews } from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import type { AnsiSegment, BehaviorTrace, RenderedPreview } from './types'
 
-// biome-ignore lint/suspicious/noExplicitAny: Drizzle db type varies by driver (postgres-js / pglite); the query surface used here is identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
 export async function storePreviews(
-  db: Db,
+  db: AppDb,
   scriptSha: string,
   items: RenderedPreview[],
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    await tx.delete(previews).where(eq(previews.scriptSha, scriptSha))
+    await tx
+      .delete(listingPreviews)
+      .where(and(eq(listingPreviews.scriptSha, scriptSha), eq(listingPreviews.surface, 'terminal')))
     if (items.length === 0) return
-    await tx.insert(previews).values(
+    await tx.insert(listingPreviews).values(
       items.map((p) => ({
         scriptSha,
+        surface: 'terminal' as const,
         scenarioKey: p.scenarioKey,
         segments: p.segments,
         rawStdout: p.rawStdout,
         exitCode: p.exitCode,
-        timedOut: p.timedOut ? 1 : 0,
+        timedOut: p.timedOut,
         trace: p.trace,
       })),
     )
   })
 }
 
-export async function getPreviews(db: Db, scriptSha: string): Promise<RenderedPreview[]> {
-  const rows = await db.select().from(previews).where(eq(previews.scriptSha, scriptSha))
+export async function getPreviews(db: AppDb, scriptSha: string): Promise<RenderedPreview[]> {
+  const rows = await db
+    .select()
+    .from(listingPreviews)
+    .where(and(eq(listingPreviews.scriptSha, scriptSha), eq(listingPreviews.surface, 'terminal')))
   return rows.map((r) => ({
     scenarioKey: r.scenarioKey,
-    segments: r.segments as AnsiSegment[],
-    rawStdout: r.rawStdout,
-    exitCode: r.exitCode,
-    timedOut: r.timedOut === 1,
-    trace: r.trace as BehaviorTrace,
+    segments: (r.segments ?? []) as AnsiSegment[],
+    rawStdout: r.rawStdout ?? '',
+    exitCode: r.exitCode ?? 0,
+    timedOut: r.timedOut ?? false,
+    trace: (r.trace ?? {}) as BehaviorTrace,
   }))
 }

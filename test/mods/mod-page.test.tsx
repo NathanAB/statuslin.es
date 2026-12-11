@@ -445,13 +445,12 @@ describe('mod page', () => {
     expect(screen.queryByRole('heading', { name: "In the author's words" })).toBeNull()
   })
 
-  it('separates the byline facts with a dot that starts each later fact', () => {
+  it('shows the byline facts cleanly without middots that wrap as orphans on mobile', () => {
     renderPage()
 
-    const dots = screen.getAllByText('·')
-    expect(dots).toHaveLength(2)
-    expect(dots[0]?.parentElement?.textContent).toMatch(/^·\s*source at/)
-    expect(dots[1]?.parentElement?.textContent).toMatch(/^·\s*MIT license/)
+    expect(screen.queryByText('·')).toBeNull()
+    expect(screen.getByText(/source at/)).toBeTruthy()
+    expect(screen.getByText('MIT license')).toBeTruthy()
   })
 
   it('credits the author with their GitHub avatar', () => {

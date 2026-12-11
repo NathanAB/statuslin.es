@@ -1,9 +1,8 @@
-import type { PgDatabase } from 'drizzle-orm/pg-core'
+import type { AppDb } from '@/db/types'
 import { getHeroLines, HERO_SIZE, type HeroLine } from '@/gallery/hero-lines'
 import { getHeroMods, type HeroMod } from '@/mods/gallery-queries'
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
+type Db = AppDb
 
 /** One thing the home hero lets a visitor try: a status line or a mod. */
 export type HeroItem = { kind: 'status-line'; line: HeroLine } | { kind: 'mod'; mod: HeroMod }

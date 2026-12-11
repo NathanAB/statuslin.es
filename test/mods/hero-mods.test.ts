@@ -29,7 +29,7 @@ async function addPublished(slug: string, copies: number, extra: { shot?: boolea
   if (extra.shot) await addDesktopPreview(db, versionId, 'shot')
   await setCurrentVersion(db, modId, versionId)
   for (let i = 0; i < copies; i++) {
-    await db.insert(schema.modCopyEvents).values({ modId, ipHash: `${slug}-${i}` })
+    await db.insert(schema.listingCopyEvents).values({ listingId: modId, ipHash: `${slug}-${i}` })
   }
 }
 
@@ -75,7 +75,7 @@ describe('getHeroMods', () => {
       render: [{ text: 'meter' }],
       footprint: FOOTPRINT,
       desktop: {
-        src: expect.stringMatching(/image=card$/),
+        src: expect.stringMatching(/-card\.png$/),
         width: SEEDED_DESKTOP_SHOT.cardWidth,
         height: SEEDED_DESKTOP_SHOT.cardHeight,
       },

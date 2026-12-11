@@ -1,12 +1,14 @@
 import { parseArgs } from 'node:util'
-import { and, eq, sql } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
+import { and, eq, isNotNull, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { isPooledUrl } from '@/db/is-pooled'
 import * as schema from '@/db/schema'
+import type { AppDb } from '@/db/types'
+import { configDesktopPreviewJoin, STATUS_LINE_DESKTOP_SCENARIO } from '@/gallery/desktop-preview'
 import { requireEnv } from '@/lib/env'
 import { forEachConcurrently } from '@/lib/for-each-concurrently'
+import { createMemoryPreviewStore, type PreviewImageStore, r2PreviewStoreFromEnv } from '@/lib/r2'
 import { STATUSLINE_ANYWHERE_MOD_SLUG } from '@/lib/statusline-anywhere'
 import { inputStepsSchema } from '@/mods/curation'
 import type { FetchPlugin } from '@/mods/import'
@@ -47,75 +49,92 @@ import { INTERPRETERS, type Interpreter } from '@/render/types'
  * drew nothing, 1 when any failed or statusline-anywhere has no current version.
  */
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
 export interface RenderStatusLineDesktopDeps {
-  db: Db
+  db: AppDb
   desktopRecorder: DesktopRecorder & {
     baseline(inputSteps: DesktopRecordRequest['inputSteps']): Promise<DesktopVersions>
   }
   fetchPlugin: FetchPlugin
+  imageStore?: PreviewImageStore
   log: (line: string) => void
 }
 
 const CONCURRENCY = 4
 
-/** What a stored result was recorded with; it is out of date when any of it changes. */
 type RecordedWith = DesktopVersions & { modCommitSha: string }
 
-async function statuslineAnywhere(db: Db) {
+async function statuslineAnywhere(db: AppDb) {
   const [row] = await db
     .select({
-      pluginName: schema.mods.pluginName,
-      repoUrl: schema.modVersions.repoUrl,
-      path: schema.modVersions.path,
-      commitSha: schema.modVersions.commitSha,
-      inputSteps: schema.modVersions.inputSteps,
+      pluginName: schema.listings.pluginName,
+      repoUrl: schema.listingVersions.repoUrl,
+      path: schema.listingVersions.path,
+      commitSha: schema.listingVersions.commitSha,
+      inputSteps: schema.listingVersions.inputSteps,
     })
-    .from(schema.mods)
-    .innerJoin(schema.modVersions, eq(schema.modVersions.id, schema.mods.currentVersionId))
-    .where(eq(schema.mods.slug, STATUSLINE_ANYWHERE_MOD_SLUG))
-  return row ?? null
+    .from(schema.listings)
+    .innerJoin(
+      schema.listingVersions,
+      eq(schema.listingVersions.id, schema.listings.currentVersionId),
+    )
+    .where(
+      and(eq(schema.listings.kind, 'mod'), eq(schema.listings.slug, STATUSLINE_ANYWHERE_MOD_SLUG)),
+    )
+  if (!row?.pluginName || !row.repoUrl || !row.commitSha) return null
+  return {
+    pluginName: row.pluginName,
+    repoUrl: row.repoUrl,
+    path: row.path ?? '',
+    commitSha: row.commitSha,
+    inputSteps: row.inputSteps,
+  }
 }
 
-async function targets(db: Db, slug: string | undefined) {
-  return (
-    db
-      .select({
-        slug: schema.configs.slug,
-        versionId: schema.configVersions.id,
-        source: schema.configVersions.source,
-        interpreter: schema.configVersions.interpreter,
-        networkHosts: schema.configVersions.networkHosts,
-        readsClaudeToken: schema.configVersions.readsClaudeToken,
-        stored: {
-          desktopVersion: schema.configDesktopPreviews.desktopVersion,
-          engineVersion: schema.configDesktopPreviews.engineVersion,
-          modCommitSha: schema.configDesktopPreviews.modCommitSha,
-        },
-      })
-      .from(schema.configs)
-      // current_version_id has no foreign key, so the join also checks the version is this config's.
-      .innerJoin(
-        schema.configVersions,
-        and(
-          eq(schema.configVersions.id, schema.configs.currentVersionId),
-          eq(schema.configVersions.configId, schema.configs.id),
-        ),
-      )
-      .leftJoin(
-        schema.configDesktopPreviews,
-        eq(schema.configDesktopPreviews.configVersionId, schema.configVersions.id),
-      )
-      .where(
-        and(
-          eq(schema.configs.status, 'published'),
-          slug === undefined ? undefined : eq(schema.configs.slug, slug),
-        ),
-      )
-      .orderBy(schema.configs.slug)
-  )
+async function targets(db: AppDb, slug: string | undefined) {
+  const rows = await db
+    .select({
+      slug: schema.listings.slug,
+      versionId: schema.listingVersions.id,
+      source: schema.listingVersions.source,
+      interpreter: schema.listingVersions.interpreter,
+      networkHosts: schema.listingVersions.networkHosts,
+      readsClaudeToken: schema.listingVersions.readsClaudeToken,
+      stored: {
+        desktopVersion: schema.listingPreviews.desktopVersion,
+        engineVersion: schema.listingPreviews.engineVersion,
+        modCommitSha: schema.listingPreviews.modCommitSha,
+      },
+    })
+    .from(schema.listings)
+    .innerJoin(
+      schema.listingVersions,
+      and(
+        eq(schema.listingVersions.id, schema.listings.currentVersionId),
+        eq(schema.listingVersions.listingId, schema.listings.id),
+      ),
+    )
+    .leftJoin(schema.listingPreviews, configDesktopPreviewJoin)
+    .where(
+      and(
+        eq(schema.listings.kind, 'status_line'),
+        eq(schema.listings.status, 'published'),
+        slug === undefined ? undefined : eq(schema.listings.slug, slug),
+      ),
+    )
+    .orderBy(schema.listings.slug)
+  return rows.map((row) => ({
+    ...row,
+    source: row.source ?? '',
+    interpreter: row.interpreter ?? 'bash',
+    stored:
+      row.stored?.desktopVersion && row.stored.engineVersion && row.stored.modCommitSha
+        ? {
+            desktopVersion: row.stored.desktopVersion,
+            engineVersion: row.stored.engineVersion,
+            modCommitSha: row.stored.modCommitSha,
+          }
+        : null,
+  }))
 }
 
 type Target = Awaited<ReturnType<typeof targets>>[number]
@@ -141,12 +160,18 @@ function statusLineOf(target: Target): StatusLineScript {
   }
 }
 
-/** Stores the card crop, the band statusline-anywhere draws above the prompt, not the full shot. */
-async function store(db: Db, versionId: string, recording: DesktopRecording, modCommitSha: string) {
+async function store(
+  db: AppDb,
+  versionId: string,
+  recording: DesktopRecording,
+  modCommitSha: string,
+  imageStore: PreviewImageStore,
+) {
   const card = recording.kind === 'shot' ? recording.card : null
+  const imageKey = card ? await imageStore.putPng(card.png) : null
   const preview = {
-    kind: recording.kind,
-    png: card?.png ?? null,
+    desktopKind: recording.kind,
+    imageKey,
     width: card?.width ?? null,
     height: card?.height ?? null,
     desktopVersion: recording.desktopVersion,
@@ -154,10 +179,20 @@ async function store(db: Db, versionId: string, recording: DesktopRecording, mod
     modCommitSha,
   }
   await db
-    .insert(schema.configDesktopPreviews)
-    .values({ configVersionId: versionId, ...preview })
+    .insert(schema.listingPreviews)
+    .values({
+      listingVersionId: versionId,
+      surface: 'desktop',
+      scenarioKey: STATUS_LINE_DESKTOP_SCENARIO,
+      ...preview,
+    })
     .onConflictDoUpdate({
-      target: schema.configDesktopPreviews.configVersionId,
+      target: [
+        schema.listingPreviews.listingVersionId,
+        schema.listingPreviews.surface,
+        schema.listingPreviews.scenarioKey,
+      ],
+      targetWhere: isNotNull(schema.listingPreviews.listingVersionId),
       set: { ...preview, createdAt: sql`now()` },
     })
 }
@@ -201,6 +236,7 @@ export async function renderStatusLineDesktop(
     }
   }
 
+  const imageStore = deps.imageStore ?? createMemoryPreviewStore()
   let failed = 0
   await forEachConcurrently(todo, CONCURRENCY, async (target) => {
     try {
@@ -208,7 +244,7 @@ export async function renderStatusLineDesktop(
         ...request,
         statusLine: statusLineOf(target),
       })
-      await store(deps.db, target.versionId, recording, now.modCommitSha)
+      await store(deps.db, target.versionId, recording, now.modCommitSha, imageStore)
       log(
         `${recording.kind === 'shot' ? 'rendered' : 'drew nothing'} ${target.slug} in Claude Desktop`,
       )
@@ -229,12 +265,13 @@ async function main(): Promise<number> {
   const url = requireEnv('DATABASE_URL')
   requireEnv('E2B_API_KEY')
   const client = postgres(url, isPooledUrl(url) ? { prepare: false } : {})
-  const db = drizzle({ client, schema }) as unknown as Db
+  const db = drizzle({ client, schema }) as unknown as AppDb
   try {
     return await renderStatusLineDesktop(values, {
       db,
       desktopRecorder: e2bDesktopRecorder(),
       fetchPlugin: createPluginFetcher(),
+      imageStore: r2PreviewStoreFromEnv(),
       log: (line) => console.log(line),
     })
   } finally {

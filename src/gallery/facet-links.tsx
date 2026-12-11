@@ -3,8 +3,7 @@ import { MODS_PATH } from '@/lib/site'
 import { Badge } from '@/ui/badge'
 import { Row } from '@/ui/layout'
 import { TextLink } from '@/ui/text'
-import { facetTopicName } from './facet-page-copy'
-import { FACETS } from './facets'
+import { FACETS, facetTopicName } from './facets'
 
 /**
  * A facet page's topics, under its heading: this facet and the other promoted ones in registry

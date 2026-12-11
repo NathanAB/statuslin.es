@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
-import { configs, configVersions, renderJobs } from '@/db/schema'
+import { listings, listingVersions, renderJobs } from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { tryHighlightSource } from '@/lib/highlight'
 import { HttpError } from '@/lib/http'
 import { INTERPRETERS, type Interpreter } from '@/render/types'
@@ -16,9 +16,6 @@ import { createUpdateVersion, findChangedUpdateBase, type UpdateDraft } from './
 export { getResubmissionDraft, type ResubmissionDraft } from './resubmit'
 export { getUpdateDraft, type UpdateDraft } from './update'
 export type SubmitDraft = ResubmissionDraft | UpdateDraft
-
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
 
 // Global cap on pending (queued + running) render_jobs across all authors. Each web machine drains
 // jobs serially, so this bounds backlog and DB growth, not throughput. 100 is generous headroom
@@ -88,7 +85,7 @@ export interface SubmitResult {
 }
 
 export async function submitConfig(
-  db: Db,
+  db: AppDb,
   input: SubmitInput,
   options: SubmitOptions = {},
 ): Promise<SubmitResult> {
@@ -154,20 +151,23 @@ export async function submitConfig(
     return createResubmissionVersion(db, options.rejectedVersionId, prepared)
   }
   return db.transaction(async (tx) => {
-    const cfgRows = await tx
-      .insert(configs)
+    const [cfg] = await tx
+      .insert(listings)
       .values({
+        kind: 'status_line',
         slug,
+        title: input.title,
+        description: input.description,
         authorId: input.authorId,
         status: 'draft',
       })
       .returning()
-    const cfg = cfgRows[0]
-    if (!cfg) throw new Error('insert configs returned no row')
-    const verRows = await tx
-      .insert(configVersions)
+    if (!cfg) throw new Error('insert listings returned no row')
+    const [ver] = await tx
+      .insert(listingVersions)
       .values({
-        configId: cfg.id,
+        listingId: cfg.id,
+        kind: 'status_line',
         versionNumber: 1,
         title: input.title,
         description: input.description,
@@ -181,8 +181,7 @@ export async function submitConfig(
         sourceUrl: input.sourceUrl ?? null,
       })
       .returning()
-    const ver = verRows[0]
-    if (!ver) throw new Error('insert configVersions returned no row')
+    if (!ver) throw new Error('insert listingVersions returned no row')
     await insertPendingSubmission(tx, {
       kind: 'status_line',
       versionId: ver.id,
@@ -190,7 +189,7 @@ export async function submitConfig(
     })
     await tx
       .insert(renderJobs)
-      .values({ configVersionId: ver.id, status: networkHosts.length > 0 ? 'held' : 'queued' })
+      .values({ versionId: ver.id, status: networkHosts.length > 0 ? 'held' : 'queued' })
     return { configId: cfg.id, versionId: ver.id, slug }
   })
 }

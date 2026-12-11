@@ -6,16 +6,13 @@ import { ChoiceGroup } from '@/ui/choice-group'
 
 const OPTIONS = Array.from({ length: 8 }, (_, i) => ({ value: `line-${i}`, label: `Line ${i}` }))
 
-// Tailwind's `duration-*` and `delay-*` time an element's transitions as well as its animation. On
-// the hero picker's rows they held every pick back up to 735ms, then faded it over 900ms.
-describe('ChoiceGroup rise', () => {
-  it("times only the rows' entrance, never the fade a pick shows with", () => {
+describe('ChoiceGroup list', () => {
+  it('keeps row transitions snappy with no entrance delay', () => {
     render(
       <>
         <span id="label">Pick one</span>
         <ChoiceGroup
           look="list"
-          rise
           labelledBy="label"
           options={OPTIONS}
           value="line-0"

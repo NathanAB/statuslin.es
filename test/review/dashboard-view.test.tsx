@@ -17,32 +17,30 @@ vi.mock('@tanstack/react-router', () => ({
 
 const { DashboardView } = await import('@/review/dashboard-views')
 
-function contactNeededRow(): DashboardRow {
+function pendingRow(): DashboardRow {
   return {
     config: {
       id: 'c1',
-      slug: 'needs-contact',
+      slug: 'pending-line',
       status: 'draft',
       authorId: 'u1',
       author: { name: 'Ada', username: 'ada', image: null },
-      upvoteCount: 0,
       copyCount: 0,
       createdAt: new Date('2026-07-27T12:00:00Z'),
     },
     version: {
       id: 'v1',
       versionNumber: 1,
-      title: 'Needs contact',
+      title: 'Pending line',
       description: '',
       interpreter: 'bash',
       source: 'echo hi',
       contentSha256: 'abc123',
-      status: 'rejected',
+      status: 'pending',
       createdAt: new Date('2026-07-27T12:00:00Z'),
       networkHosts: [],
       readsClaudeToken: false,
-      rejectionReason: 'Remove the updater.',
-      rejectionEmailStatus: 'failed',
+      rejectionReason: null,
     },
     renderJob: {
       status: 'done',
@@ -83,11 +81,11 @@ describe('DashboardView', () => {
     expect(screen.getAllByRole('button', { name: 'Sign in with GitHub' }).length).toBeGreaterThan(0)
   })
 
-  it('partitions rejected unsent submissions under Contact needed', () => {
+  it('renders pending status line submissions with their status summary', () => {
     render(
       <DashboardView
         data={{
-          rows: [contactNeededRow()],
+          rows: [pendingRow()],
           mods: [],
           curated: [],
           user: { name: 'Ada Lovelace', username: 'ada', image: null, role: 'admin' },
@@ -95,31 +93,8 @@ describe('DashboardView', () => {
       />,
     )
 
-    expect(screen.getByRole('heading', { name: 'Contact needed' })).toBeTruthy()
-    expect(screen.getByText('Needs contact')).toBeTruthy()
-  })
-
-  it('partitions approved unsent submissions under Contact needed', () => {
-    const approved = contactNeededRow()
-    approved.version.title = 'Approved contact'
-    approved.config.status = 'published'
-    approved.version.status = 'approved'
-    approved.version.rejectionReason = null
-    approved.version.rejectionEmailStatus = null
-    approved.version.approvalEmailStatus = 'failed'
-
-    render(
-      <DashboardView
-        data={{
-          rows: [approved],
-          mods: [],
-          curated: [],
-          user: { name: 'Ada Lovelace', username: 'ada', image: null, role: 'admin' },
-        }}
-      />,
-    )
-
-    expect(screen.getByRole('heading', { name: 'Contact needed' })).toBeTruthy()
-    expect(screen.getByText('Approved contact')).toBeTruthy()
+    expect(screen.getByText('Pending line')).toBeTruthy()
+    expect(screen.getByText('1 ready')).toBeTruthy()
+    expect(screen.queryByText('No submissions in flight.')).toBeNull()
   })
 })

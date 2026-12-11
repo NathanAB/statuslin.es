@@ -70,4 +70,11 @@ describe('TerminalScreen', () => {
     const row = container.querySelector('[data-slot="terminal-status"] [data-fit]') as HTMLElement
     expect(row.style.getPropertyValue('--cols')).toBe('96')
   })
+
+  it('counts emoji and pictographic glyphs as two display columns so lines do not clip', () => {
+    const { container } = renderAt('under-prompt', '$0.41 ⏱ 10m')
+    const row = container.querySelector('[data-slot="terminal-status"] [data-fit]') as HTMLElement
+    // 11 codepoints including 1 pictograph (⏱) = 12 display columns.
+    expect(row.style.getPropertyValue('--cols')).toBe('12')
+  })
 })

@@ -1,49 +1,50 @@
 import { and, eq } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
-import { modDesktopPreviews, mods, modVersions } from '@/db/schema'
+import { listings, listingVersions } from '@/db/schema'
+import type { AppDb } from '@/db/types'
+import { fetchPreviewPng } from '@/lib/r2'
 import type { DesktopShotImage } from '@/ui/desktop-shot'
-import { desktopPreview, desktopPreviewColumns, desktopPreviewJoin } from './queries'
+import {
+  desktopPreview,
+  desktopPreviewColumns,
+  desktopPreviewJoin,
+  desktopPreviewTable,
+} from './queries'
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
-/**
- * What a page that links a mod needs: whether its page exists (published), and if so whether its
- * current version has a Claude Desktop screenshot to show.
- */
 export type ModDesktopShot =
   | { kind: 'unpublished' }
   | { kind: 'no-shot' }
   | { kind: 'shot'; shot: DesktopShotImage }
 
-/** One row, no previews' text or PNG bytes: published the way `getModDetail` counts it. */
-export async function getModDesktopShot(db: Db, slug: string): Promise<ModDesktopShot> {
+export async function getModDesktopShot(db: AppDb, slug: string): Promise<ModDesktopShot> {
   const [row] = await db
     .select({ desktop: desktopPreviewColumns })
-    .from(mods)
-    .innerJoin(modVersions, eq(modVersions.id, mods.currentVersionId))
-    .leftJoin(modDesktopPreviews, desktopPreviewJoin)
-    .where(and(eq(mods.slug, slug), eq(mods.status, 'published')))
+    .from(listings)
+    .innerJoin(listingVersions, eq(listingVersions.id, listings.currentVersionId))
+    .leftJoin(desktopPreviewTable, desktopPreviewJoin)
+    .where(and(eq(listings.kind, 'mod'), eq(listings.slug, slug), eq(listings.status, 'published')))
   if (!row) return { kind: 'unpublished' }
   const desktop = desktopPreview(row.desktop)
   return desktop?.kind === 'shot' ? { kind: 'shot', shot: desktop.shot } : { kind: 'no-shot' }
 }
 
-/** The PNG of a published mod's current Desktop shot, with its CSS size; null when it has none. */
+/** Fetches the PNG bytes of a published mod's Desktop shot from R2 (for Satori OG cards). */
 export async function getModDesktopShotPng(
-  db: Db,
+  db: AppDb,
   slug: string,
+  fetchFn?: typeof fetch,
 ): Promise<{ png: Uint8Array; width: number; height: number } | null> {
   const [row] = await db
     .select({
-      png: modDesktopPreviews.png,
-      width: modDesktopPreviews.width,
-      height: modDesktopPreviews.height,
+      imageKey: desktopPreviewTable.imageKey,
+      width: desktopPreviewTable.width,
+      height: desktopPreviewTable.height,
     })
-    .from(mods)
-    .innerJoin(modVersions, eq(modVersions.id, mods.currentVersionId))
-    .innerJoin(modDesktopPreviews, desktopPreviewJoin)
-    .where(and(eq(mods.slug, slug), eq(mods.status, 'published')))
-  if (!row?.png || !row.width || !row.height) return null
-  return { png: row.png, width: row.width, height: row.height }
+    .from(listings)
+    .innerJoin(listingVersions, eq(listingVersions.id, listings.currentVersionId))
+    .innerJoin(desktopPreviewTable, desktopPreviewJoin)
+    .where(and(eq(listings.kind, 'mod'), eq(listings.slug, slug), eq(listings.status, 'published')))
+  if (!row?.imageKey || !row.width || !row.height) return null
+  const png = await fetchPreviewPng(row.imageKey, fetchFn)
+  if (!png) return null
+  return { png, width: row.width, height: row.height }
 }

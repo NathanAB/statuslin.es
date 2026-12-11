@@ -1,20 +1,18 @@
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as schema from '@/db/schema'
-import { themeDesktopPreviewPath } from '@/lib/site'
+import { legacyPreviewKey, previewImageUrl } from '@/lib/r2'
 import {
   getHomeThemes,
   getPalettePages,
   getPaletteThemes,
   getPublishedModThemes,
   getThemeCards,
-  getUnreviewedThemeCards,
   homeThemesOrEmpty,
 } from '@/themes/queries'
 import {
   addDesktopTheme,
   addMod,
-  addShownDraft,
   addTheme,
   addVersion,
   openTestDb,
@@ -35,7 +33,7 @@ afterAll(async () => {
   await close()
 })
 beforeEach(async () => {
-  await db.delete(schema.mods)
+  await db.delete(schema.listings)
 })
 
 /** A plugin whose current version is its only one, carrying these theme names. */
@@ -58,9 +56,9 @@ async function plugin(
   })
   await setCurrentVersion(db, modId, versionId)
   await db
-    .update(schema.mods)
+    .update(schema.listings)
     .set({ title: `${slug} title`, copyCount: copyCount ?? 0 })
-    .where(eq(schema.mods.id, modId))
+    .where(eq(schema.listings.id, modId))
   for (const name of names) {
     await addTheme(db, versionId, { key: name.toLowerCase().replace(/ /g, '-'), name })
   }
@@ -118,16 +116,16 @@ describe('getThemeCards', () => {
     ])
   })
 
-  it("orders plugins by installs, then slug, and each plugin's themes by name", async () => {
+  it("interleaves plugins round-robin by installs, then slug, and each plugin's themes by name", async () => {
     await plugin('quiet', ['Zed', 'alpha'])
     await plugin('popular', ['Night', 'Dawn'], { copyCount: 9 })
     await plugin('also-quiet', ['Mid'])
 
     expect(named(await getThemeCards(db))).toEqual([
       'popular:Dawn',
-      'popular:Night',
       'also-quiet:Mid',
       'quiet:alpha',
+      'popular:Night',
       'quiet:Zed',
     ])
   })
@@ -166,14 +164,6 @@ describe('getThemeCards for Desktop themes', () => {
     return plugin(slug, [], { footprint: THEME_FOOTPRINT, hooksModules: ['./register.tsx'] })
   }
 
-  const renderedAt = async (themeId: string) => {
-    const [row] = await db
-      .select({ createdAt: schema.modThemeDesktopPreviews.createdAt })
-      .from(schema.modThemeDesktopPreviews)
-      .where(eq(schema.modThemeDesktopPreviews.themeId, themeId))
-    return row?.createdAt as Date
-  }
-
   it('gives a Desktop theme its shot and card image by URL, and the steps that switch to it', async () => {
     const { modId, versionId } = await themeMod('theme-examples')
     const id = await addDesktopTheme(db, versionId, {
@@ -182,7 +172,6 @@ describe('getThemeCards for Desktop themes', () => {
       window: 'light',
       switchSteps: ['/custom-theme honu-lagoon'],
     })
-    const at = await renderedAt(id)
 
     expect(await getThemeCards(db)).toEqual([
       {
@@ -193,12 +182,12 @@ describe('getThemeCards for Desktop themes', () => {
         window: 'light',
         preview: {
           shot: {
-            src: themeDesktopPreviewPath(id, at),
+            src: previewImageUrl(legacyPreviewKey('theme', `${versionId}-honu-lagoon`, 'shot')),
             width: SEEDED_THEME_SHOT.width,
             height: SEEDED_THEME_SHOT.height,
           },
           card: {
-            src: themeDesktopPreviewPath(id, at, 'card'),
+            src: previewImageUrl(legacyPreviewKey('theme', `${versionId}-honu-lagoon`, 'card')),
             width: SEEDED_THEME_SHOT.cardWidth,
             height: SEEDED_THEME_SHOT.cardHeight,
           },
@@ -235,7 +224,13 @@ describe('getThemeCards for Desktop themes', () => {
       name: 'Honu',
       rendered: false,
     })
-    await db.insert(schema.modThemePreviews).values({ themeId: honu, ...SEEDED_THEME_PREVIEW })
+    await db
+      .update(schema.themes)
+      .set({
+        terminalSegments: SEEDED_THEME_PREVIEW.segments,
+        claudeCodeVersion: SEEDED_THEME_PREVIEW.claudeCodeVersion,
+      })
+      .where(eq(schema.themes.id, honu))
 
     expect(named(await getThemeCards(db))).toEqual(['pack:Night Reef'])
   })
@@ -335,8 +330,8 @@ describe('getPaletteThemes', () => {
     expect(page?.palette.name).toBe('Catppuccin')
     expect(named(page?.themes ?? [])).toEqual([
       'catppuccin:Catppuccin Macchiato',
-      'catppuccin:Catppuccin Mocha',
       'looks:Catppuccin Latte',
+      'catppuccin:Catppuccin Mocha',
     ])
     expect(page?.palettes.map((palette) => palette.slug)).toEqual(['catppuccin', 'nord'])
   })
@@ -364,121 +359,18 @@ describe('getPalettePages', () => {
     const recent = await plugin('recent', ['Nord Snow'])
     await plugin('draft', ['Gruvbox Dark'], { status: 'draft' })
     await db
-      .update(schema.modVersions)
+      .update(schema.listingVersions)
       .set({ createdAt: new Date('2026-10-01T00:00:00Z') })
-      .where(eq(schema.modVersions.id, old.versionId))
+      .where(eq(schema.listingVersions.id, old.versionId))
     await db
-      .update(schema.modVersions)
+      .update(schema.listingVersions)
       .set({ createdAt: new Date('2026-11-02T00:00:00Z') })
-      .where(eq(schema.modVersions.id, recent.versionId))
+      .where(eq(schema.listingVersions.id, recent.versionId))
 
     const pages = await getPalettePages(db)
 
     expect(pages.map(({ palette, updatedAt }) => [palette.slug, updatedAt.toISOString()])).toEqual([
       ['nord', '2026-11-02T00:00:00.000Z'],
     ])
-  })
-})
-
-// Curated Desktop theme packs shown as unreviewed mods (ADR 0014): cards with no install.
-describe('getUnreviewedThemeCards', () => {
-  async function pack(
-    pluginName: string,
-    owner: string,
-    themes: { key: string; name: string }[],
-    shown = true,
-  ) {
-    const seeded = await addShownDraft(db, {
-      slug: `${pluginName}-slug`,
-      pluginName,
-      repoUrl: `https://github.com/${owner}/${pluginName}`,
-      shown,
-    })
-    const ids: string[] = []
-    for (const theme of themes) ids.push(await addDesktopTheme(db, seeded.versionId, theme))
-    return { ...seeded, ids }
-  }
-
-  it("gives a shown draft's Desktop theme its preview and its mod's address, with no plugin or switch steps", async () => {
-    const {
-      ids: [id],
-    } = await pack('looks', 'Ada', [{ key: 'night-reef', name: 'Night Reef' }])
-    const [row] = await db
-      .select({ at: schema.modThemeDesktopPreviews.createdAt })
-      .from(schema.modThemeDesktopPreviews)
-      .where(eq(schema.modThemeDesktopPreviews.themeId, id as string))
-    const at = row?.at as Date
-
-    expect(await getUnreviewedThemeCards(db)).toEqual([
-      {
-        id,
-        key: 'night-reef',
-        kind: 'desktop',
-        name: 'Night Reef',
-        window: 'dark',
-        preview: {
-          shot: { src: themeDesktopPreviewPath(id as string, at), width: 1100, height: 900 },
-          card: {
-            src: themeDesktopPreviewPath(id as string, at, 'card'),
-            width: 440,
-            height: 360,
-          },
-        },
-        mod: { owner: 'Ada', pluginName: 'looks' },
-      },
-    ])
-  })
-
-  it('lists only shown drafts, by mod name then theme name, and never a published or unshown one', async () => {
-    await pack('zest', 'Bo', [{ key: 'b', name: 'Lime' }])
-    await pack('looks', 'Ada', [
-      { key: 'z', name: 'Zinc' },
-      { key: 'a', name: 'Amber' },
-    ])
-    await pack('hidden', 'Ada', [{ key: 'h', name: 'Hidden' }], false)
-    await plugin('live', ['Paper'])
-
-    expect(
-      (await getUnreviewedThemeCards(db)).map((card) => `${card.mod.pluginName}:${card.name}`),
-    ).toEqual(['looks:Amber', 'looks:Zinc', 'zest:Lime'])
-  })
-
-  it("gives one mod's themes by its address, whatever the owner's case", async () => {
-    await pack('looks', 'Ada', [{ key: 'a', name: 'Amber' }])
-    await pack('zest', 'Bo', [{ key: 'b', name: 'Lime' }])
-
-    expect(
-      (await getUnreviewedThemeCards(db, { owner: 'ada', pluginName: 'looks' })).map(
-        (card) => card.name,
-      ),
-    ).toEqual(['Amber'])
-  })
-
-  it('leaves the unreviewed themes out of /themes and the home row, and gives their palette a page marked unreviewed', async () => {
-    await pack('looks', 'Ada', [{ key: 'n', name: 'Nord Night' }])
-
-    expect(await getThemeCards(db)).toEqual([])
-    expect(await getHomeThemes(db, 3)).toEqual({ themes: [], total: 0 })
-    expect(
-      (await getPalettePages(db)).map(({ palette, reviewed }) => [palette.slug, reviewed]),
-    ).toEqual([['nord', false]])
-  })
-
-  it("puts a palette's unreviewed themes on its page beside the reviewed ones, and makes a page of them alone", async () => {
-    await pack('looks', 'Ada', [
-      { key: 'n', name: 'Nord Night' },
-      { key: 'd', name: 'Dracula Dusk' },
-    ])
-    await plugin('nordic', ['Nord Snow'])
-
-    const page = await getPaletteThemes(db, 'nord')
-
-    expect(named(page?.themes ?? [])).toEqual(['nordic:Nord Snow'])
-    expect(page?.unreviewed.map((card) => card.name)).toEqual(['Nord Night'])
-    expect(page?.palettes.map((palette) => palette.slug)).toEqual(['dracula', 'nord'])
-    const dracula = await getPaletteThemes(db, 'dracula')
-    expect(dracula?.themes).toEqual([])
-    expect(dracula?.unreviewed.map((card) => card.name)).toEqual(['Dracula Dusk'])
-    expect(await getPaletteThemes(db, 'solarized')).toBeNull()
   })
 })

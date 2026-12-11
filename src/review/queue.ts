@@ -1,19 +1,52 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
-import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
+import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import { db } from '@/db'
-import { configs, configVersions, renderJobs, submissions, user } from '@/db/schema'
+import { listings, listingVersions, renderJobs, submissions, user } from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { withHttpStatus } from '@/lib/http.server'
 import { getPreviews } from '@/render/store'
 import type { RenderedPreview } from '@/render/types'
 import { assertAdmin } from './admin'
 import { getCuratedThemeRows } from './curated-theme-queue'
-import { getLiveVersions, type LiveVersion } from './live-version'
 import { getModReviewRows } from './mod-queue'
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
+export interface LiveVersion {
+  title: string
+  description: string
+  interpreter: string
+  source: string
+  networkHosts: string[]
+}
+
+export async function getLiveVersions(
+  database: AppDb,
+  ids: string[],
+): Promise<Map<string, LiveVersion>> {
+  if (ids.length === 0) return new Map()
+  const rows = await database
+    .select({
+      id: listingVersions.id,
+      title: listingVersions.title,
+      description: listingVersions.description,
+      interpreter: listingVersions.interpreter,
+      source: listingVersions.source,
+      networkHosts: listingVersions.networkHosts,
+    })
+    .from(listingVersions)
+    .where(inArray(listingVersions.id, ids))
+  return new Map(
+    rows.map(({ id, interpreter, source, networkHosts, ...rest }) => [
+      id,
+      {
+        ...rest,
+        interpreter: interpreter ?? 'bash',
+        source: source ?? '',
+        networkHosts: networkHosts ?? [],
+      },
+    ]),
+  )
+}
 
 export interface DashboardRow {
   config: {
@@ -22,7 +55,6 @@ export interface DashboardRow {
     status: string
     authorId: string
     author: { name: string; username: string | null; image: string | null } | null
-    upvoteCount: number
     copyCount: number
     createdAt: Date
   }
@@ -39,8 +71,6 @@ export interface DashboardRow {
     networkHosts: string[]
     readsClaudeToken: boolean
     rejectionReason: string | null
-    rejectionEmailStatus?: string | null
-    approvalEmailStatus?: string | null
   }
   renderJob: {
     status: string
@@ -50,11 +80,9 @@ export interface DashboardRow {
     finishedAt: Date | null
   }
   previews: RenderedPreview[]
-  /** Set on an admin queue row for an update: the config's live version, to review against. */
   live?: LiveVersion
 }
 
-// Problems first so a failure or a growing backlog is at the top where an admin will see it.
 const RENDER_STATUS_ORDER = sql`case ${renderJobs.status}
   when 'failed' then 0
   when 'running' then 1
@@ -62,8 +90,8 @@ const RENDER_STATUS_ORDER = sql`case ${renderJobs.status}
   else 3 end`
 
 export type RawRow = {
-  config: typeof configs.$inferSelect
-  version: typeof configVersions.$inferSelect
+  config: typeof listings.$inferSelect
+  version: typeof listingVersions.$inferSelect
   submission: typeof submissions.$inferSelect
   job: Pick<
     typeof renderJobs.$inferSelect,
@@ -72,36 +100,14 @@ export type RawRow = {
   author: typeof user.$inferSelect | null
 }
 
-/** Shape a joined config/version/job/author row into a DashboardRow (+ fetch its previews). */
-export async function mapRow(
-  database: Db,
-  r: RawRow,
-  includeDeliveryState: boolean,
-): Promise<DashboardRow> {
-  const version: DashboardRow['version'] = {
-    id: r.version.id,
-    versionNumber: r.version.versionNumber,
-    title: r.version.title,
-    description: r.version.description,
-    interpreter: r.version.interpreter,
-    source: r.version.source,
-    contentSha256: r.version.contentSha256,
-    status: r.submission.status,
-    createdAt: r.version.createdAt,
-    networkHosts: r.version.networkHosts ?? [],
-    readsClaudeToken: r.version.readsClaudeToken ?? false,
-    rejectionReason: r.submission.rejectionReason,
-  }
-  if (includeDeliveryState) {
-    version.rejectionEmailStatus = r.submission.rejectionEmailStatus
-    version.approvalEmailStatus = r.submission.approvalEmailStatus
-  }
+export async function mapRow(database: AppDb, r: RawRow): Promise<DashboardRow> {
+  const sha = r.version.contentSha256 ?? ''
   return {
     config: {
       id: r.config.id,
       slug: r.config.slug,
       status: r.config.status,
-      authorId: r.config.authorId,
+      authorId: r.config.authorId ?? '',
       author: r.author
         ? {
             name: r.author.name,
@@ -109,11 +115,23 @@ export async function mapRow(
             image: r.author.image ?? null,
           }
         : null,
-      upvoteCount: r.config.upvoteCount,
       copyCount: r.config.copyCount,
       createdAt: r.config.createdAt,
     },
-    version,
+    version: {
+      id: r.version.id,
+      versionNumber: r.version.versionNumber,
+      title: r.version.title,
+      description: r.version.description,
+      interpreter: r.version.interpreter ?? 'bash',
+      source: r.version.source ?? '',
+      contentSha256: sha,
+      status: r.submission.status,
+      createdAt: r.version.createdAt,
+      networkHosts: r.version.networkHosts ?? [],
+      readsClaudeToken: r.version.readsClaudeToken ?? false,
+      rejectionReason: r.submission.rejectionReason,
+    },
     renderJob: {
       status: r.job.status,
       attempts: r.job.attempts,
@@ -121,65 +139,26 @@ export async function mapRow(
       createdAt: r.job.createdAt,
       finishedAt: r.job.finishedAt,
     },
-    previews: await getPreviews(database, r.version.contentSha256),
+    previews: sha ? await getPreviews(database, sha) : [],
   }
 }
 
-export async function getDashboardRows(database: Db): Promise<DashboardRow[]> {
+export async function getDashboardRows(database: AppDb): Promise<DashboardRow[]> {
   const pendingRows = await database
     .select({
-      config: configs,
-      version: configVersions,
+      config: listings,
+      version: listingVersions,
       submission: submissions,
       job: renderJobs,
       author: user,
     })
-    .from(configVersions)
-    .innerJoin(submissions, eq(submissions.configVersionId, configVersions.id))
-    .innerJoin(configs, eq(configs.id, configVersions.configId))
-    .innerJoin(renderJobs, eq(renderJobs.configVersionId, configVersions.id))
-    .leftJoin(user, eq(user.id, configs.authorId))
-    .where(eq(submissions.status, 'pending'))
-    .orderBy(RENDER_STATUS_ORDER, desc(configVersions.createdAt))
-    .limit(50)
-  const contactRows = await database
-    .select({
-      config: configs,
-      version: configVersions,
-      submission: submissions,
-      job: renderJobs,
-      author: user,
-    })
-    .from(configVersions)
-    .innerJoin(submissions, eq(submissions.configVersionId, configVersions.id))
-    .innerJoin(configs, eq(configs.id, configVersions.configId))
-    .innerJoin(renderJobs, eq(renderJobs.configVersionId, configVersions.id))
-    .leftJoin(user, eq(user.id, configs.authorId))
-    .where(
-      or(
-        and(
-          eq(submissions.status, 'rejected'),
-          inArray(submissions.rejectionEmailStatus, [
-            'pending',
-            'sending',
-            'failed',
-            'unavailable',
-            'ambiguous',
-          ]),
-        ),
-        and(
-          eq(submissions.status, 'approved'),
-          inArray(submissions.approvalEmailStatus, [
-            'pending',
-            'sending',
-            'failed',
-            'unavailable',
-            'ambiguous',
-          ]),
-        ),
-      ),
-    )
-    .orderBy(desc(configVersions.createdAt))
+    .from(listingVersions)
+    .innerJoin(submissions, eq(submissions.id, listingVersions.id))
+    .innerJoin(listings, eq(listings.id, listingVersions.listingId))
+    .innerJoin(renderJobs, eq(renderJobs.versionId, listingVersions.id))
+    .leftJoin(user, eq(user.id, listings.authorId))
+    .where(and(eq(submissions.kind, 'status_line'), eq(submissions.status, 'pending')))
+    .orderBy(RENDER_STATUS_ORDER, desc(listingVersions.createdAt))
     .limit(50)
   const out: DashboardRow[] = []
   const seen = new Set<string>()
@@ -187,13 +166,10 @@ export async function getDashboardRows(database: Db): Promise<DashboardRow[]> {
     database,
     pendingRows.flatMap((r) => liveVersionIdOf(r) ?? []),
   )
-  for (const r of [...pendingRows, ...contactRows]) {
-    // One row per version. There's no DB uniqueness on render_jobs.config_version_id, so a stray
-    // second job row would otherwise duplicate the version. The ordering puts the highest-priority
-    // job first, so keep that one.
+  for (const r of pendingRows) {
     if (seen.has(r.version.id)) continue
     seen.add(r.version.id)
-    const row = await mapRow(database, r, true)
+    const row = await mapRow(database, r)
     const liveId = liveVersionIdOf(r)
     const live = liveId === undefined ? undefined : liveVersions.get(liveId)
     out.push(live ? { ...row, live } : row)
@@ -201,7 +177,6 @@ export async function getDashboardRows(database: Db): Promise<DashboardRow[]> {
   return out
 }
 
-/** An update is a pending version of a config whose live version is another version. */
 function liveVersionIdOf(r: RawRow): string | undefined {
   const liveId = r.config.currentVersionId
   return r.submission.status === 'pending' && liveId !== null && liveId !== r.version.id
@@ -209,7 +184,6 @@ function liveVersionIdOf(r: RawRow): string | undefined {
     : undefined
 }
 
-/** Header-shaped user, for rendering the signed-in admin in the page header. */
 export interface DashboardUser {
   name: string
   username: string | null
@@ -225,12 +199,12 @@ export const getAdminDashboard = createServerFn({ method: 'GET' }).handler(() =>
       getModReviewRows(db),
       getCuratedThemeRows(db),
     ])
-    const user: DashboardUser = {
+    const adminUser: DashboardUser = {
       name: admin.name,
       username: admin.username,
       image: admin.image,
       role: admin.role,
     }
-    return { user, rows, mods, curated }
+    return { user: adminUser, rows, mods, curated }
   }),
 )

@@ -18,8 +18,7 @@ afterAll(async () => {
   await close()
 })
 beforeEach(async () => {
-  await db.delete(schema.mods)
-  await db.delete(schema.configs)
+  await db.delete(schema.listings)
 })
 
 async function mod(
@@ -31,9 +30,9 @@ async function mod(
   const versionId = await addVersion(db, modId, { commitSha: sha('a'), versionNumber: 1 })
   await setCurrentVersion(db, modId, versionId)
   await db
-    .update(schema.mods)
+    .update(schema.listings)
     .set({ allTags, copyCount: opts.copyCount ?? 0 })
-    .where(eq(schema.mods.id, modId))
+    .where(eq(schema.listings.id, modId))
 }
 
 async function statusLine(
@@ -43,13 +42,13 @@ async function statusLine(
 ) {
   const configId = await addPublishedConfig(db, slug, { allTags })
   await db
-    .update(schema.configs)
+    .update(schema.listings)
     .set({
       status: opts.status ?? 'published',
       copyCount: opts.copyCount ?? 0,
       ...(opts.createdAt ? { createdAt: opts.createdAt } : {}),
     })
-    .where(eq(schema.configs.id, configId))
+    .where(eq(schema.listings.id, configId))
 }
 
 const VIEWED = { slug: 'viewed', tags: ['cost', 'quota'] }

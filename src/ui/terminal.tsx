@@ -65,25 +65,35 @@ function Transcript({ lines }: { lines: TranscriptLine[] }) {
   ))
 }
 
-/** A render's rows, and its widest one in characters. */
+const WIDE_GLYPH = /\p{Extended_Pictographic}/u
+
+function lineColumns(line: string): number {
+  let cols = 0
+  for (const ch of line) {
+    cols += WIDE_GLYPH.test(ch) ? 2 : 1
+  }
+  return cols
+}
+
+/** A render's rows, and its widest one in display columns (wide/emoji glyphs count as 2). */
 function renderSize(segments: AnsiSegment[]): { rows: number; cols: number } {
   const lines = segments
     .map((segment) => segment.text)
     .join('')
     .split('\n')
-  return { rows: lines.length, cols: Math.max(1, ...lines.map((line) => [...line].length)) }
+  return { rows: lines.length, cols: Math.max(1, ...lines.map(lineColumns)) }
 }
 
-// A monospace character is about 0.6em wide. Text shrinks until the widest line fits the screen's
-// width (`--cols` characters across 100cqw), but never below 9px; past that the line scrolls.
+// A monospace character is about 0.64em wide. Text shrinks until the widest line fits the screen's
+// width (`--cols` columns across 100cqw), down to 8px; past that the line scrolls with a right fade.
 const FIT_TO_WIDTH =
-  'text-[length:max(0.5625rem,min(1em,calc(100cqw/(var(--cols,1)*0.6))))] leading-[1.45]'
+  'text-[length:max(0.5rem,min(1em,calc(100cqw/(var(--cols,1)*0.64))))] leading-[1.45]'
 
 // A pane runs the screen's height, so its text shrinks until its rows (`--rows`, 1.3em each, close
 // enough that row backgrounds touch) fit 100cqh. On a phone there is no room beside it: it takes
 // the screen's width instead, and what doesn't fit fades out at the bottom.
 const FIT_TO_PANE =
-  'text-[length:max(0.5625rem,min(1em,calc(100cqh/(var(--rows,1)*1.3))))] leading-[1.3] max-md:text-[length:max(0.5625rem,min(1em,calc(100cqw/(var(--cols,1)*0.6))))]'
+  'text-[length:max(0.5rem,min(1em,calc(100cqh/(var(--rows,1)*1.3))))] leading-[1.3] max-md:text-[length:max(0.5rem,min(1em,calc(100cqw/(var(--cols,1)*0.64))))]'
 
 /**
  * The render in its own size, `fit` sizing its text from the render's `--rows` and `--cols`. They

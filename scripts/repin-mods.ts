@@ -1,6 +1,6 @@
 import { and, eq, not } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
 import * as schema from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { STATUSLINE_ANYWHERE_MOD_SLUG } from '@/lib/statusline-anywhere'
 import {
   type ModContentGenerationResponse,
@@ -14,9 +14,6 @@ import { hasSubmission } from '@/mods/import'
  * `bun run with-env <env>` decrypt covers every step. run-repin-mods.ts wires it to the database,
  * E2B and the operator's agent; this file holds what it decides.
  */
-
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
 
 export interface Repin {
   slug: string
@@ -58,20 +55,29 @@ export function assertAppEnv(named: string, appEnv: string | undefined): void {
  * user submission. `slugs`, when given, narrows the list and must all be in it.
  */
 export async function repinsToRun(
-  db: Db,
+  db: AppDb,
   entries: CurationEntry[],
   slugs: string[],
 ): Promise<Repin[]> {
   const live = await db
     .select({
-      slug: schema.mods.slug,
-      pluginName: schema.mods.pluginName,
-      repoUrl: schema.modVersions.repoUrl,
-      commitSha: schema.modVersions.commitSha,
+      slug: schema.listings.slug,
+      pluginName: schema.listings.pluginName,
+      repoUrl: schema.listingVersions.repoUrl,
+      commitSha: schema.listingVersions.commitSha,
     })
-    .from(schema.mods)
-    .innerJoin(schema.modVersions, eq(schema.modVersions.id, schema.mods.currentVersionId))
-    .where(and(eq(schema.mods.status, 'published'), not(hasSubmission(db))))
+    .from(schema.listings)
+    .innerJoin(
+      schema.listingVersions,
+      eq(schema.listingVersions.id, schema.listings.currentVersionId),
+    )
+    .where(
+      and(
+        eq(schema.listings.kind, 'mod'),
+        eq(schema.listings.status, 'published'),
+        not(hasSubmission(db)),
+      ),
+    )
   const stale = entries.flatMap((entry) => {
     const mod = live.find((m) => m.pluginName === entry.pluginName && m.repoUrl === entry.repoUrl)
     return mod && mod.commitSha !== entry.commitSha

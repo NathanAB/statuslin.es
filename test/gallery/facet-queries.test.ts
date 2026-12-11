@@ -34,8 +34,7 @@ async function seed(
   opts: {
     tags?: string[]
     interpreter?: string
-    status?: string
-    upvoteCount?: number
+    status?: schema.ListingStatus
     copyCount?: number
     createdAt?: Date
     reviewedAt?: Date | null
@@ -43,8 +42,9 @@ async function seed(
 ) {
   const interpreter = opts.interpreter ?? 'bash'
   const [cfg] = await db
-    .insert(schema.configs)
+    .insert(schema.listings)
     .values({
+      kind: 'status_line',
       slug,
       authorId: 'u1',
       status: opts.status ?? 'published',
@@ -55,15 +55,15 @@ async function seed(
         networkHosts: [],
         readsClaudeToken: false,
       }),
-      upvoteCount: opts.upvoteCount ?? 0,
       copyCount: opts.copyCount ?? 0,
       createdAt: opts.createdAt ?? new Date(2026, 0, 1),
     })
     .returning()
   const [ver] = await db
-    .insert(schema.configVersions)
+    .insert(schema.listingVersions)
     .values({
-      configId: cfg!.id,
+      listingId: cfg!.id,
+      kind: 'status_line',
       versionNumber: 1,
       title: slug,
       description: 'desc',
@@ -74,9 +74,9 @@ async function seed(
     .returning()
   await insertSubmission(db, ver!.id, 'u1', { status: 'approved', reviewedAt: opts.reviewedAt })
   await db
-    .update(schema.configs)
+    .update(schema.listings)
     .set({ currentVersionId: ver!.id })
-    .where(eq(schema.configs.id, cfg!.id))
+    .where(eq(schema.listings.id, cfg!.id))
   return { config: cfg!, version: ver! }
 }
 
@@ -84,15 +84,15 @@ describe('facet queries', () => {
   beforeAll(async () => {
     const gitA = await seed('git-a', {
       tags: ['git'],
-      upvoteCount: 9,
       copyCount: 5,
       createdAt: new Date(2026, 5, 1),
       reviewedAt: new Date(2026, 6, 5),
     })
     const [notCurrent] = await db
-      .insert(schema.configVersions)
+      .insert(schema.listingVersions)
       .values({
-        configId: gitA.config.id,
+        listingId: gitA.config.id,
+        kind: 'status_line',
         versionNumber: 2,
         title: 'git-a',
         source: 'echo newer but not current',
@@ -106,7 +106,6 @@ describe('facet queries', () => {
     })
     await seed('git-b', {
       tags: ['git', 'cost'],
-      upvoteCount: 1,
       copyCount: 9,
       createdAt: new Date(2026, 5, 2),
     })
@@ -117,7 +116,8 @@ describe('facet queries', () => {
       reviewedAt: new Date(2026, 6, 7),
     })
     await seed('plain', {})
-    await db.insert(schema.configs).values({
+    await db.insert(schema.listings).values({
+      kind: 'status_line',
       slug: 'git-orphan',
       authorId: 'u1',
       status: 'published',
@@ -177,7 +177,7 @@ describe('facet queries', () => {
     await getFacetCards(loggedDb, FACET_BY_SLUG.get('git')!)
 
     expect(loggedQueries[0]).not.toMatch(
-      /"config_versions"\."(?:source|source_html|generated_content)"/,
+      /"listing_versions"\."(?:source|source_html|generated_content)"/,
     )
   })
 
@@ -204,13 +204,19 @@ describe('facet queries', () => {
 
     const ids = new Map(
       (
-        await db.select({ id: schema.configs.id, slug: schema.configs.slug }).from(schema.configs)
+        await db
+          .select({ id: schema.listings.id, slug: schema.listings.slug })
+          .from(schema.listings)
       ).map((row) => [row.slug, row.id]),
     )
-    await db.insert(schema.copyEvents).values([
-      { configId: ids.get('git-a')!, ipHash: 'a', createdAt: new Date('2026-10-01T09:00:00Z') },
-      { configId: ids.get('git-b')!, ipHash: 'b', createdAt: new Date('2026-10-14T23:30:00Z') },
-      { configId: ids.get('git-draft')!, ipHash: 'c', createdAt: new Date('2026-10-20T12:00:00Z') },
+    await db.insert(schema.listingCopyEvents).values([
+      { listingId: ids.get('git-a')!, ipHash: 'a', createdAt: new Date('2026-10-01T09:00:00Z') },
+      { listingId: ids.get('git-b')!, ipHash: 'b', createdAt: new Date('2026-10-14T23:30:00Z') },
+      {
+        listingId: ids.get('git-draft')!,
+        ipHash: 'c',
+        createdAt: new Date('2026-10-20T12:00:00Z'),
+      },
     ])
 
     expect(await getLatestCopyAt(db)).toEqual(new Date('2026-10-14T23:30:00Z'))

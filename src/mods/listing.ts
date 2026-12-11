@@ -1,33 +1,31 @@
 import { and, eq } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
-import { mods, modVersions, submissions } from '@/db/schema'
+import { listings, listingVersions, submissions } from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { HttpError } from '@/lib/http'
 import { pickSlug } from './import'
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
-/**
- * The mod that holds this plugin folder, so a second listing of it is refused: a published or
- * removed mod, a curated draft, or a submission by `userId`. Another user's submission holds
- * nothing until it is approved, so submitting someone's folder first cannot lock its author out.
- */
 export async function folderHolder(
-  db: Db,
+  db: AppDb,
   folder: { repoUrl: string; path: string },
   { userId, exceptModId }: { userId?: string; exceptModId?: string },
 ) {
   const rows = await db
     .select({
-      id: mods.id,
-      slug: mods.slug,
-      status: mods.status,
+      id: listings.id,
+      slug: listings.slug,
+      status: listings.status,
       submittedBy: submissions.submittedBy,
     })
-    .from(modVersions)
-    .innerJoin(mods, eq(mods.id, modVersions.modId))
-    .leftJoin(submissions, eq(submissions.modVersionId, modVersions.id))
-    .where(and(eq(modVersions.repoUrl, folder.repoUrl), eq(modVersions.path, folder.path)))
+    .from(listingVersions)
+    .innerJoin(listings, eq(listings.id, listingVersions.listingId))
+    .leftJoin(submissions, eq(submissions.id, listingVersions.id))
+    .where(
+      and(
+        eq(listings.kind, 'mod'),
+        eq(listingVersions.repoUrl, folder.repoUrl),
+        eq(listingVersions.path, folder.path),
+      ),
+    )
   return rows.find(
     (row) =>
       row.id !== exceptModId &&
@@ -42,13 +40,8 @@ interface DraftMod {
   authorGithub: string
 }
 
-/**
- * The slug a draft publishes under: its marketplace entry name (ADR 0005). A submitted draft's slug
- * is provisional, so the name is picked as it is approved, among the mods that hold one. Refused
- * when a listed mod already holds the plugin's folder.
- */
 export async function marketplaceName(
-  db: Db,
+  db: AppDb,
   mod: DraftMod,
   folder: { repoUrl: string; path: string },
 ): Promise<string> {

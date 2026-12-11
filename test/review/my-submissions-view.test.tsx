@@ -44,7 +44,6 @@ function row(over: {
       status: over.configStatus,
       authorId: 'owner',
       author: { name: 'Owner', username: 'owner', image: null },
-      upvoteCount: 0,
       copyCount: 0,
       createdAt: new Date('2026-06-13T12:00:00Z'),
     },

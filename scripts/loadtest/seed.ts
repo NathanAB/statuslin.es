@@ -1,15 +1,12 @@
 import { createHash } from 'node:crypto'
-import { eq, like } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
-import { configs, configVersions, copyEvents, submissions, user } from '@/db/schema'
+import { and, eq, like } from 'drizzle-orm'
+import { listingCopyEvents, listings, listingVersions, submissions, user } from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { assertNotProduction } from '@/lib/env'
 import { highlightSource } from '@/lib/highlight'
 import { SCENARIOS } from '@/render/scenarios'
 import { storePreviews } from '@/render/store'
 import type { AnsiSegment, BehaviorTrace, RenderedPreview, Scenario } from '@/render/types'
-
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
 
 /**
  * Volume seeder for load testing. Creates N *published* configs (slugs `loadtest-0001…`) with
@@ -95,7 +92,7 @@ function buildSource(i: number): string {
   ].join('\n')
 }
 
-async function ensureAuthors(db: Db): Promise<number> {
+async function ensureAuthors(db: AppDb): Promise<number> {
   for (const a of LOADTEST_AUTHORS) {
     await db
       .insert(user)
@@ -114,18 +111,20 @@ async function ensureAuthors(db: Db): Promise<number> {
   return LOADTEST_AUTHORS.length
 }
 
-export async function seedLoadConfigs(db: Db, opts: { count: number }): Promise<LoadSeedSummary> {
+export async function seedLoadConfigs(
+  db: AppDb,
+  opts: { count: number },
+): Promise<LoadSeedSummary> {
   const authors = await ensureAuthors(db)
   const base = Date.now()
-  // One query for every existing load-test slug, instead of a per-config existence round-trip:
-  // this runs against a remote Neon staging DB, where 500 sequential round-trips would be slow
-  // and fragile (a dropped connection mid-loop).
   const existingSlugs = new Set(
     (
       await db
-        .select({ slug: configs.slug })
-        .from(configs)
-        .where(like(configs.slug, `${LOADTEST_SLUG_PREFIX}%`))
+        .select({ slug: listings.slug })
+        .from(listings)
+        .where(
+          and(eq(listings.kind, 'status_line'), like(listings.slug, `${LOADTEST_SLUG_PREFIX}%`)),
+        )
     ).map((r) => r.slug),
   )
   let created = 0
@@ -142,59 +141,59 @@ export async function seedLoadConfigs(db: Db, opts: { count: number }): Promise<
     if (!author) throw new Error('no load-test author available')
     const source = buildSource(i)
     const contentSha256 = createHash('sha256').update(source).digest('hex')
-    // Spread submission and copy-event times independently so new/top/trending all differ.
     const createdAt = new Date(base - i * MS_PER_HOUR)
     const eventCount = ((i * 5) % 11) + 1
 
     const [cfg] = await db
-      .insert(configs)
+      .insert(listings)
       .values({
+        kind: 'status_line',
         slug,
+        title: `Load Test ${i}`,
+        description: `Synthetic load-test config #${i}.`,
         authorId: author.id,
+        authorGithub: author.username,
         status: 'published',
-        upvoteCount: (i * 37) % 300,
         copyCount: eventCount,
         createdAt,
         firstPublishedAt: createdAt,
       })
       .returning()
-    if (!cfg) throw new Error(`insert configs returned no row for ${slug}`)
+    if (!cfg) throw new Error(`insert listings returned no row for ${slug}`)
 
-    await db.insert(copyEvents).values(
+    await db.insert(listingCopyEvents).values(
       Array.from({ length: eventCount }, (_, j) => ({
-        configId: cfg.id,
+        listingId: cfg.id,
         ipHash: `loadtest:${i}:${j}`,
         createdAt: new Date(base - ((i * 3 + j * 11) % 336) * MS_PER_HOUR),
       })),
     )
 
     const [ver] = await db
-      .insert(configVersions)
+      .insert(listingVersions)
       .values({
-        configId: cfg.id,
+        listingId: cfg.id,
+        kind: 'status_line',
         versionNumber: 1,
         title: `Load Test ${i}`,
         description: `Synthetic load-test config #${i}.`,
         source,
         interpreter: 'bash',
         contentSha256,
-        // Precomputed like a real submission, so the load test exercises the cached detail path.
         sourceHtml: await highlightSource(source, 'bash'),
       })
       .returning()
-    if (!ver) throw new Error(`insert configVersions returned no row for ${slug}`)
-    const review = { status: 'approved' as const, reviewedBy: author.id, reviewedAt: createdAt }
+    if (!ver) throw new Error(`insert listingVersions returned no row for ${slug}`)
     await db.insert(submissions).values({
       id: ver.id,
       kind: 'status_line',
-      configVersionId: ver.id,
       submittedBy: author.id,
-      ...review,
+      status: 'approved',
+      reviewedBy: author.id,
+      reviewedAt: createdAt,
     })
-    // The old review columns too, as every review write does until the release that drops them.
-    await db.update(configVersions).set(review).where(eq(configVersions.id, ver.id))
 
-    await db.update(configs).set({ currentVersionId: ver.id }).where(eq(configs.id, cfg.id))
+    await db.update(listings).set({ currentVersionId: ver.id }).where(eq(listings.id, cfg.id))
     await storePreviews(db, contentSha256, buildPreviews(i))
     created++
 

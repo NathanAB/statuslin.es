@@ -23,18 +23,25 @@ let modCount = 0
 async function insertMod(label: string) {
   const name = `mod-${++modCount}`
   const [mod] = await db
-    .insert(schema.mods)
-    .values({ slug: name, pluginName: name, title: label, authorGithub: 'octocat' })
+    .insert(schema.listings)
+    .values({
+      kind: 'mod',
+      slug: name,
+      pluginName: name,
+      title: label,
+      authorGithub: 'octocat',
+    })
     .returning()
   return mod?.id as string
 }
 
 function versionValues(
-  modId: string,
-  overrides: Partial<typeof schema.modVersions.$inferInsert> = {},
-): typeof schema.modVersions.$inferInsert {
+  listingId: string,
+  overrides: Partial<typeof schema.listingVersions.$inferInsert> = {},
+): typeof schema.listingVersions.$inferInsert {
   return {
-    modId,
+    listingId,
+    kind: 'mod',
     versionNumber: 1,
     repoUrl: 'https://github.com/octocat/mods',
     path: '',
@@ -46,12 +53,12 @@ function versionValues(
 }
 
 async function insertVersion(
-  modId: string,
-  overrides: Partial<typeof schema.modVersions.$inferInsert> = {},
+  listingId: string,
+  overrides: Partial<typeof schema.listingVersions.$inferInsert> = {},
 ) {
   const [version] = await db
-    .insert(schema.modVersions)
-    .values(versionValues(modId, overrides))
+    .insert(schema.listingVersions)
+    .values(versionValues(listingId, overrides))
     .returning()
   return version?.id as string
 }
@@ -68,7 +75,7 @@ describe('mods schema', () => {
   ])('rejects a commit_sha of %s', async (_name, commitSha) => {
     const modId = await insertMod(`sha-${commitSha}`)
     await expect(insertVersion(modId, { commitSha })).rejects.toMatchObject(
-      violates('mod_versions_commit_sha_check'),
+      violates('listing_versions_kind_shape_check'),
     )
   })
 
@@ -85,7 +92,7 @@ describe('mods schema', () => {
   ])('rejects a repo_url with %s', async (_name, repoUrl) => {
     const modId = await insertMod(`repo-${repoUrl}`)
     await expect(insertVersion(modId, { repoUrl })).rejects.toMatchObject(
-      violates('mod_versions_repo_url_check'),
+      violates('listing_versions_kind_shape_check'),
     )
   })
 
@@ -97,7 +104,7 @@ describe('mods schema', () => {
   ])('rejects a path with %s', async (_name, path) => {
     const modId = await insertMod(`path-${path}`)
     await expect(insertVersion(modId, { path })).rejects.toMatchObject(
-      violates('mod_versions_path_check'),
+      violates('listing_versions_kind_shape_check'),
     )
   })
 
@@ -116,7 +123,7 @@ describe('mods schema', () => {
     await insertVersion(mod, { path: 'plugins/meter' })
     await expect(
       insertVersion(mod, { path: 'plugins/meter', versionNumber: 2 }),
-    ).rejects.toMatchObject(violates('mod_versions_mod_source_uq'))
+    ).rejects.toMatchObject(violates('listing_versions_mod_source_uq'))
   })
 
   it("lets two mods pin the same commit, as two users' submissions of one folder do", async () => {
@@ -128,107 +135,133 @@ describe('mods schema', () => {
   })
 
   it('lets two mods share a plugin_name, each under its own slug', async () => {
-    await db
-      .insert(schema.mods)
-      .values({ slug: 'meter', pluginName: 'meter', title: 'A', authorGithub: 'octocat' })
-    await db
-      .insert(schema.mods)
-      .values({ slug: 'meter-ada', pluginName: 'meter', title: 'B', authorGithub: 'ada' })
+    await db.insert(schema.listings).values({
+      kind: 'mod',
+      slug: 'meter',
+      pluginName: 'meter',
+      title: 'A',
+      authorGithub: 'octocat',
+    })
+    await db.insert(schema.listings).values({
+      kind: 'mod',
+      slug: 'meter-ada',
+      pluginName: 'meter',
+      title: 'B',
+      authorGithub: 'ada',
+    })
 
     const rows = await db
-      .select({ slug: schema.mods.slug })
-      .from(schema.mods)
-      .where(eq(schema.mods.pluginName, 'meter'))
+      .select({ slug: schema.listings.slug })
+      .from(schema.listings)
+      .where(eq(schema.listings.pluginName, 'meter'))
     expect(rows.map((r) => r.slug).sort()).toEqual(['meter', 'meter-ada'])
   })
 
   it.each([
-    ['slug', { slug: 'x;sh', pluginName: 'meter' }, 'mods_slug_check'],
-    ['plugin_name', { slug: 'meter-x', pluginName: 'my meter' }, 'mods_plugin_name_check'],
-  ])('rejects a %s outside the plugin id rule', async (_name, names, constraint) => {
+    ['slug', { slug: 'x;sh', pluginName: 'meter' }],
+    ['plugin_name', { slug: 'meter-x', pluginName: 'my meter' }],
+  ])('rejects a %s outside the plugin id rule', async (_name, names) => {
     await expect(
-      db.insert(schema.mods).values({ ...names, title: 'T', authorGithub: 'octocat' }),
-    ).rejects.toMatchObject(violates(constraint))
+      db
+        .insert(schema.listings)
+        .values({ kind: 'mod', ...names, title: 'T', authorGithub: 'octocat' }),
+    ).rejects.toMatchObject(violates('listings_kind_shape_check'))
   })
 
   it('rejects a duplicate slug', async () => {
-    await db
-      .insert(schema.mods)
-      .values({ slug: 'same-slug', pluginName: 'slug-a', title: 'A', authorGithub: 'octocat' })
+    await db.insert(schema.listings).values({
+      kind: 'mod',
+      slug: 'same-slug',
+      pluginName: 'slug-a',
+      title: 'A',
+      authorGithub: 'octocat',
+    })
     await expect(
-      db
-        .insert(schema.mods)
-        .values({ slug: 'same-slug', pluginName: 'slug-b', title: 'B', authorGithub: 'octocat' }),
-    ).rejects.toMatchObject(violates('mods_slug_unique'))
+      db.insert(schema.listings).values({
+        kind: 'mod',
+        slug: 'same-slug',
+        pluginName: 'slug-b',
+        title: 'B',
+        authorGithub: 'octocat',
+      }),
+    ).rejects.toMatchObject(violates('listings_kind_slug_uq'))
   })
 
   it('rejects a second preview for the same version and scenario', async () => {
     const versionId = await insertVersion(await insertMod('dup-preview'))
     const preview = {
-      modVersionId: versionId,
+      listingVersionId: versionId,
+      surface: 'terminal' as const,
       scenarioKey: 'default',
       segments: [],
       claudeCodeVersion: '2.1.0',
     }
-    await db.insert(schema.modPreviews).values(preview)
-    await expect(db.insert(schema.modPreviews).values(preview)).rejects.toMatchObject(
-      violates('mod_previews_version_scenario_uq'),
+    await db.insert(schema.listingPreviews).values(preview)
+    await expect(db.insert(schema.listingPreviews).values(preview)).rejects.toMatchObject(
+      violates('listing_previews_version_surface_scenario_uq'),
     )
   })
 
   it('rejects a second copy event from the same IP hash', async () => {
     const modId = await insertMod('dup-copy')
-    await db.insert(schema.modCopyEvents).values({ modId, ipHash: 'hash-1' })
+    await db.insert(schema.listingCopyEvents).values({ listingId: modId, ipHash: 'hash-1' })
     await expect(
-      db.insert(schema.modCopyEvents).values({ modId, ipHash: 'hash-1' }),
-    ).rejects.toMatchObject(violates('mod_copy_events_mod_ip_uq'))
+      db.insert(schema.listingCopyEvents).values({ listingId: modId, ipHash: 'hash-1' }),
+    ).rejects.toMatchObject(violates('listing_copy_events_listing_ip_uq'))
   })
 
   it('removes versions, previews and copy events when the mod is deleted', async () => {
     const modId = await insertMod('cascade-mod')
     const versionId = await insertVersion(modId, { commitSha: 'b'.repeat(40) })
-    await db.insert(schema.modPreviews).values({
-      modVersionId: versionId,
+    await db.insert(schema.listingPreviews).values({
+      listingVersionId: versionId,
+      surface: 'terminal',
       scenarioKey: 'default',
       segments: [{ text: 'hi' }],
       claudeCodeVersion: '2.1.0',
     })
-    await db.insert(schema.modCopyEvents).values({ modId, ipHash: 'hash-cascade' })
+    await db.insert(schema.listingCopyEvents).values({ listingId: modId, ipHash: 'hash-cascade' })
 
-    await db.delete(schema.mods).where(eq(schema.mods.id, modId))
+    await db.delete(schema.listings).where(eq(schema.listings.id, modId))
 
     expect(
-      await db.select().from(schema.modVersions).where(eq(schema.modVersions.modId, modId)),
+      await db
+        .select()
+        .from(schema.listingVersions)
+        .where(eq(schema.listingVersions.listingId, modId)),
     ).toEqual([])
     expect(
       await db
         .select()
-        .from(schema.modPreviews)
-        .where(eq(schema.modPreviews.modVersionId, versionId)),
+        .from(schema.listingPreviews)
+        .where(eq(schema.listingPreviews.listingVersionId, versionId)),
     ).toEqual([])
     expect(
-      await db.select().from(schema.modCopyEvents).where(eq(schema.modCopyEvents.modId, modId)),
+      await db
+        .select()
+        .from(schema.listingCopyEvents)
+        .where(eq(schema.listingCopyEvents.listingId, modId)),
     ).toEqual([])
   })
 })
 
 async function insertModAt(slug: string, status: schema.ModStatus) {
   const [mod] = await db
-    .insert(schema.mods)
-    .values({ slug, pluginName: slug, title: slug, authorGithub: 'octocat', status })
-    .returning({ id: schema.mods.id })
+    .insert(schema.listings)
+    .values({ kind: 'mod', slug, pluginName: slug, title: slug, authorGithub: 'octocat', status })
+    .returning({ id: schema.listings.id })
   return mod?.id as string
 }
 
 async function modRow(id: string) {
   const [mod] = await db
     .select({
-      slug: schema.mods.slug,
-      status: schema.mods.status,
-      currentVersionId: schema.mods.currentVersionId,
+      slug: schema.listings.slug,
+      status: schema.listings.status,
+      currentVersionId: schema.listings.currentVersionId,
     })
-    .from(schema.mods)
-    .where(eq(schema.mods.id, id))
+    .from(schema.listings)
+    .where(eq(schema.listings.id, id))
   return mod
 }
 
@@ -237,30 +270,33 @@ describe("a mod's slug", () => {
     const id = await insertModAt(`frozen-${status}`, status)
     await expect(
       db
-        .update(schema.mods)
+        .update(schema.listings)
         .set({ slug: `renamed-${status}` })
-        .where(eq(schema.mods.id, id)),
-    ).rejects.toMatchObject(violates('mods_slug_immutable'))
+        .where(eq(schema.listings.id, id)),
+    ).rejects.toMatchObject(violates('listings_slug_immutable'))
   })
 
   it("lets an update write a published mod's slug back unchanged, as approving an update does", async () => {
     const id = await insertModAt('same-published', 'published')
-    await db.update(schema.mods).set({ slug: 'same-published' }).where(eq(schema.mods.id, id))
+    await db
+      .update(schema.listings)
+      .set({ slug: 'same-published' })
+      .where(eq(schema.listings.id, id))
     expect(await modRow(id)).toMatchObject({ slug: 'same-published', status: 'published' })
   })
 
   it('lets a draft be renamed', async () => {
     const id = await insertModAt('draft-before', 'draft')
-    await db.update(schema.mods).set({ slug: 'draft-after' }).where(eq(schema.mods.id, id))
+    await db.update(schema.listings).set({ slug: 'draft-after' }).where(eq(schema.listings.id, id))
     expect(await modRow(id)).toMatchObject({ slug: 'draft-after', status: 'draft' })
   })
 
   it('lets approval rename a draft in the update that publishes it', async () => {
     const id = await insertModAt('gauge-3f9a2c', 'draft')
     await db
-      .update(schema.mods)
+      .update(schema.listings)
       .set({ slug: 'gauge', status: 'published' })
-      .where(eq(schema.mods.id, id))
+      .where(eq(schema.listings.id, id))
     expect(await modRow(id)).toMatchObject({ slug: 'gauge', status: 'published' })
   })
 })
@@ -269,8 +305,8 @@ describe("a mod's status", () => {
   it('refuses a status other than draft, published or removed', async () => {
     const id = await insertMod('unknown-status')
     await expect(
-      db.execute(sql`UPDATE mods SET status = 'archived' WHERE id = ${id}`),
-    ).rejects.toMatchObject(violates('mods_status_check'))
+      db.execute(sql`UPDATE listings SET status = 'archived' WHERE id = ${id}`),
+    ).rejects.toMatchObject(violates('listings_status_check'))
   })
 })
 
@@ -279,23 +315,27 @@ describe("a mod's current version", () => {
     const otherVersion = await insertVersion(await insertMod('pointer-owner'))
     const id = await insertMod('pointer-borrower')
     await expect(
-      db.update(schema.mods).set({ currentVersionId: otherVersion }).where(eq(schema.mods.id, id)),
-    ).rejects.toMatchObject(violates('mods_current_version_fk'))
+      db
+        .update(schema.listings)
+        .set({ currentVersionId: otherVersion })
+        .where(eq(schema.listings.id, id)),
+    ).rejects.toMatchObject(violates('listings_current_version_fk'))
   })
 
   it('lets a draft name its first version before the version is inserted, in one transaction', async () => {
     const id = randomUUID()
     const versionId = randomUUID()
     await db.transaction(async (tx) => {
-      await tx.insert(schema.mods).values({
+      await tx.insert(schema.listings).values({
         id,
+        kind: 'mod',
         slug: 'first-version',
         pluginName: 'first-version',
         title: 'T',
         authorGithub: 'octocat',
         currentVersionId: versionId,
       })
-      await tx.insert(schema.modVersions).values(versionValues(id, { id: versionId }))
+      await tx.insert(schema.listingVersions).values(versionValues(id, { id: versionId }))
     })
     expect(await modRow(id)).toMatchObject({ currentVersionId: versionId })
   })
@@ -303,20 +343,32 @@ describe("a mod's current version", () => {
   it('lets a mod point at no version', async () => {
     const id = await insertMod('no-pointer')
     const versionId = await insertVersion(id)
-    await db.update(schema.mods).set({ currentVersionId: versionId }).where(eq(schema.mods.id, id))
-    await db.update(schema.mods).set({ currentVersionId: null }).where(eq(schema.mods.id, id))
+    await db
+      .update(schema.listings)
+      .set({ currentVersionId: versionId })
+      .where(eq(schema.listings.id, id))
+    await db
+      .update(schema.listings)
+      .set({ currentVersionId: null })
+      .where(eq(schema.listings.id, id))
     expect(await modRow(id)).toMatchObject({ currentVersionId: null })
   })
 
   it('deletes a mod that points at its own version, with its versions', async () => {
     const id = await insertMod('delete-pointed')
     const versionId = await insertVersion(id)
-    await db.update(schema.mods).set({ currentVersionId: versionId }).where(eq(schema.mods.id, id))
+    await db
+      .update(schema.listings)
+      .set({ currentVersionId: versionId })
+      .where(eq(schema.listings.id, id))
 
-    await db.delete(schema.mods).where(eq(schema.mods.id, id))
+    await db.delete(schema.listings).where(eq(schema.listings.id, id))
 
     expect(
-      await db.select().from(schema.modVersions).where(eq(schema.modVersions.id, versionId)),
+      await db
+        .select()
+        .from(schema.listingVersions)
+        .where(eq(schema.listingVersions.id, versionId)),
     ).toEqual([])
   })
 })

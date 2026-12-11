@@ -4,7 +4,7 @@ import { coerceSourceQuery } from '@/gallery/ranking'
 import { type GallerySearchText, gallerySearchText } from '@/gallery/search'
 import { withHttpStatus } from '@/lib/http.server'
 import { getModSource } from './gallery-queries'
-import { getPublishedModListings } from './published-listings'
+import { getPublishedModListings } from './queries'
 
 export const getGalleryModsFn = createServerFn({ method: 'GET' })
   .validator(coerceSourceQuery)

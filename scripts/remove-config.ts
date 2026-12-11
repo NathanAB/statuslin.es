@@ -1,9 +1,9 @@
 import { and, eq } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { isPooledUrl } from '@/db/is-pooled'
 import * as schema from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { requireEnv } from '@/lib/env'
 
 /**
@@ -32,40 +32,43 @@ import { requireEnv } from '@/lib/env'
  * Exit code 0 on success, 1 on any error (slug not found, or config not in the expected state).
  */
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
 export type StatusChange = { slug: string; previousStatus: string }
 
 /** Move a config from one status to another by slug, erroring clearly if it isn't in `from`. */
 async function transitionStatus(
-  db: Db,
+  db: AppDb,
   slug: string,
-  from: string,
-  to: string,
+  from: schema.ListingStatus,
+  to: schema.ListingStatus,
 ): Promise<StatusChange> {
   const [row] = await db
-    .select({ status: schema.configs.status })
-    .from(schema.configs)
-    .where(eq(schema.configs.slug, slug))
+    .select({ status: schema.listings.status })
+    .from(schema.listings)
+    .where(and(eq(schema.listings.kind, 'status_line'), eq(schema.listings.slug, slug)))
   if (!row) throw new Error(`no config found with slug "${slug}"`)
   if (row.status !== from) {
     throw new Error(`config "${slug}" is ${row.status}, not ${from} — nothing changed`)
   }
   await db
-    .update(schema.configs)
+    .update(schema.listings)
     .set({ status: to })
-    .where(and(eq(schema.configs.slug, slug), eq(schema.configs.status, from)))
+    .where(
+      and(
+        eq(schema.listings.kind, 'status_line'),
+        eq(schema.listings.slug, slug),
+        eq(schema.listings.status, from),
+      ),
+    )
   return { slug, previousStatus: from }
 }
 
 /** Take a published config down: status 'published' → 'removed'. */
-export function removeConfig(db: Db, slug: string): Promise<StatusChange> {
+export function removeConfig(db: AppDb, slug: string): Promise<StatusChange> {
   return transitionStatus(db, slug, 'published', 'removed')
 }
 
 /** Restore a removed config: status 'removed' → 'published'. */
-export function restoreConfig(db: Db, slug: string): Promise<StatusChange> {
+export function restoreConfig(db: AppDb, slug: string): Promise<StatusChange> {
   return transitionStatus(db, slug, 'removed', 'published')
 }
 
@@ -84,7 +87,7 @@ async function main(): Promise<void> {
 
   const url = requireEnv('DATABASE_URL')
   const client = postgres(url, isPooledUrl(url) ? { prepare: false } : {})
-  const db = drizzle({ client, schema }) as unknown as Db
+  const db = drizzle({ client, schema }) as unknown as AppDb
   try {
     const { previousStatus } = restore
       ? await restoreConfig(db, slug)

@@ -197,20 +197,12 @@ describe('home content', () => {
     expect(h1s[0]?.querySelector('.sr-only')?.textContent).toBe(', page 2')
   })
 
-  // Sliding up without a fade read as nonsensical next to the picker fading in: every part of the
-  // hero fades as it rises, as the prototype does.
-  it('fades the hero title and terminal in as they rise, like the rest of the hero', () => {
+  it('renders the hero immediately with no near-zero opacity entrance delay', () => {
     const { container } = renderHome()
     const hero = container.querySelector('section') as HTMLElement
-    const fadesIn = (element: Element | null) => {
-      for (let node = element; node && node !== hero.parentElement; node = node.parentElement) {
-        if (/\bfade-in-1\b/.test(node.getAttribute('class') ?? '')) return true
-      }
-      return false
-    }
-
-    expect(fadesIn(hero.querySelector('h1'))).toBe(true)
-    expect(fadesIn(screen.getByRole('img', { name: /^Claude Code with/ }))).toBe(true)
+    expect(hero.querySelector('.fade-in-1')).toBeNull()
+    expect(hero.querySelector('h1')).toBeTruthy()
+    expect(screen.getByRole('img', { name: /^Claude Code with/ })).toBeTruthy()
   })
 
   // Paging changes only the list: the hero stays, so the page keeps its shape and the page link
@@ -218,8 +210,8 @@ describe('home content', () => {
   it('keeps the hero on every page, so paging only changes the list', () => {
     renderHome(3, { page: 2 })
 
-    expect(screen.getByText('Pick a mod and see it in action.')).toBeTruthy()
-    expect(screen.getByRole('radiogroup', { name: 'Pick a mod' })).toBeTruthy()
+    expect(screen.getByText('Pick a status line or mod and see it in action.')).toBeTruthy()
+    expect(screen.getByRole('radiogroup', { name: 'Pick a status line or mod' })).toBeTruthy()
   })
 
   // The hero is the first thing on the page, and the server renders its first state.
@@ -235,12 +227,12 @@ describe('home content', () => {
     // Read in order: the title, then its sentence right under it, then the demo.
     const lead = first?.querySelector('h1')?.parentElement?.nextElementSibling
     expect(lead?.textContent).toBe(
-      'Track your usage limits, context window, git branch and more. Pick a mod and see it in action.',
+      'Track your usage limits, context window, git branch and more. Pick a status line or mod and see it in action.',
     )
     // One line per sentence: what mods do, then the invitation.
     expect([...(lead?.children ?? [])].map((line) => line.textContent)).toEqual([
       'Track your usage limits, context window, git branch and more.',
-      'Pick a mod and see it in action.',
+      'Pick a status line or mod and see it in action.',
     ])
     expect(first?.textContent).not.toMatch(/32 status lines/)
     expect(screen.queryByText('Browse by feature')).toBeNull()
@@ -317,9 +309,9 @@ describe('home sections', () => {
       'Status lines and mods',
       'How listings are checked',
     ])
-    // The sentence already says "Pick a mod", so the list keeps the words only as its name for
+    // The sentence already says "Pick a status line or mod", so the list keeps the words only as its name for
     // screen readers, with no heading on screen.
-    expect(screen.queryByRole('heading', { name: 'Pick a mod' })).toBeNull()
-    expect(screen.getByRole('radiogroup', { name: 'Pick a mod' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Pick a status line or mod' })).toBeNull()
+    expect(screen.getByRole('radiogroup', { name: 'Pick a status line or mod' })).toBeTruthy()
   })
 })

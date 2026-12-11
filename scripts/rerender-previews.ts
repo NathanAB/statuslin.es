@@ -12,26 +12,25 @@
  */
 import { eq } from 'drizzle-orm'
 import { db } from '@/db'
-import { configs, configVersions } from '@/db/schema'
+import { listings, listingVersions } from '@/db/schema'
 import { E2BSandboxRunner } from '@/render/e2b-runner'
 import { FakeSandboxRunner } from '@/render/fake-runner'
 import { renderConfig } from '@/render/pipeline'
 import { storePreviews } from '@/render/store'
 import type { Interpreter, SandboxRunner } from '@/render/types'
 
-// Exactly one row per published config: its live version (the one currentVersionId points to).
-// Pending configs are rendered by the web server's render drain, so they don't need a backfill here.
 const versions = await db
   .select({
-    slug: configs.slug,
-    interpreter: configVersions.interpreter,
-    contentSha256: configVersions.contentSha256,
-    source: configVersions.source,
-    networkHosts: configVersions.networkHosts,
+    slug: listings.slug,
+    interpreter: listingVersions.interpreter,
+    contentSha256: listingVersions.contentSha256,
+    source: listingVersions.source,
+    networkHosts: listingVersions.networkHosts,
   })
-  .from(configs)
-  .innerJoin(configVersions, eq(configVersions.id, configs.currentVersionId))
-  .orderBy(configs.createdAt)
+  .from(listings)
+  .innerJoin(listingVersions, eq(listingVersions.id, listings.currentVersionId))
+  .where(eq(listings.kind, 'status_line'))
+  .orderBy(listings.createdAt)
 
 const runner: SandboxRunner = process.env.E2B_API_KEY
   ? new E2BSandboxRunner()
@@ -39,6 +38,7 @@ const runner: SandboxRunner = process.env.E2B_API_KEY
 
 console.log(`re-rendering ${versions.length} config version(s)…`)
 for (const v of versions) {
+  if (!v.source || !v.interpreter || !v.contentSha256) continue
   if ((v.networkHosts ?? []).length > 0) {
     console.log(`  ${v.slug}: SKIPPED (network config — frozen snapshot preserved)`)
     continue

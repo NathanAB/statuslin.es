@@ -8,7 +8,7 @@ import { useRecordModCopy } from '@/mods/use-record-mod-copy'
 import { AuthorChip } from '@/ui/author-chip'
 import { Badge } from '@/ui/badge'
 import { Card, CardContent } from '@/ui/card'
-import { CodeBlock } from '@/ui/code-block'
+import { CopyButton } from '@/ui/copy-button'
 import { Hint } from '@/ui/hint'
 import { InlineCommand } from '@/ui/inline-command'
 import { Row, Stack } from '@/ui/layout'
@@ -17,7 +17,7 @@ import { Heading, Text, TextLink } from '@/ui/text'
 import { DesktopThemePreview, ThemePreview } from '@/ui/theme-preview'
 import { VisuallyHidden } from '@/ui/visually-hidden'
 import { themeAnchor } from './palettes'
-import type { PublishedTheme, UnreviewedTheme } from './queries'
+import type { PublishedTheme } from './queries'
 import { TERMINAL_COLORS_NOTICE, THEME_KIND_LABEL, THEME_WINDOW_LABEL } from './theme'
 
 type ThemePlugin = PublishedTheme['plugin']
@@ -58,31 +58,32 @@ function PluginInstall({ plugin, install }: { plugin: ThemePlugin; install: Them
   const { record } = useRecordModCopy(plugin.id, 0, install.surface)
   return (
     <Stack gap={2}>
-      <Row gap={2} wrap>
-        <Text size="sm" inline>
-          From{' '}
-          <TextLink to="/mods/$slug" params={{ slug: plugin.slug }}>
-            {plugin.title}
-          </TextLink>
-        </Text>
-        <AuthorChip author={modAuthor(plugin.authorGithub)} />
+      <Row gap={2} justify="between" wrap>
+        <Row gap={2} wrap>
+          <Text size="sm" inline>
+            From{' '}
+            <TextLink to="/mods/$slug" params={{ slug: plugin.slug }}>
+              {plugin.title}
+            </TextLink>
+          </Text>
+          <AuthorChip author={modAuthor(plugin.authorGithub)} />
+        </Row>
+        <CopyButton
+          text={command}
+          label="Copy install"
+          variant="outline"
+          size="sm"
+          ariaLabel={`Copy install command for ${plugin.title}`}
+          onCopied={() => record('prompt')}
+        />
       </Row>
       {plugin.code ? <RunsCodeNotice plugin={plugin} footprint={plugin.code.footprint} /> : null}
-      <CodeBlock
-        compact
-        wrap
-        text={command}
-        copyLabel={`Copy install command for ${plugin.title}`}
-        onCopied={() => record('prompt')}
-      >
-        {command}
-      </CodeBlock>
     </Stack>
   )
 }
 
-/** A theme's recorded preview in its window, on a reviewed or an unreviewed card. */
-export function ThemeLook({ theme }: { theme: PublishedTheme | UnreviewedTheme }) {
+/** A theme's recorded preview in its window. */
+export function ThemeLook({ theme }: { theme: PublishedTheme }) {
   const label = `${theme.name} preview`
   if (theme.kind === 'terminal') {
     return <ThemePreview segments={theme.preview} window={theme.window} label={label} />

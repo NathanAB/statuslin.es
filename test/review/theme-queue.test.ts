@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import * as schema from '@/db/schema'
+import { legacyPreviewKey, previewImageUrl } from '@/lib/r2'
 import { getModReviewRows } from '@/review/mod-queue'
-import { adminThemeDesktopPreviewPath } from '@/review/theme-desktop-preview'
 import { insertPendingSubmission } from '@/submissions/record'
 import {
   addDesktopTheme,
@@ -32,7 +32,7 @@ beforeAll(async () => {
   })
 })
 beforeEach(async () => {
-  await db.delete(schema.mods)
+  await db.delete(schema.listings)
 })
 afterAll(async () => {
   await close()
@@ -128,7 +128,7 @@ describe('getModReviewRows themes', () => {
         window: 'dark',
         switchSteps: ['/custom-theme night-reef'],
         preview: {
-          src: adminThemeDesktopPreviewPath(reef),
+          src: previewImageUrl(legacyPreviewKey('theme', `${versionId}-night-reef`, 'shot')),
           width: SEEDED_THEME_SHOT.width,
           height: SEEDED_THEME_SHOT.height,
         },

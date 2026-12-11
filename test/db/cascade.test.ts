@@ -16,8 +16,8 @@ afterAll(async () => {
   await client.close()
 })
 
-describe('delete-user cascade across configs → versions → render jobs', () => {
-  it('removes config versions and render jobs when the author user is deleted', async () => {
+describe('delete-user cascade across listings → versions → render jobs', () => {
+  it('removes listing versions and render jobs when the author user is deleted', async () => {
     await db.insert(schema.user).values({
       id: 'cascade-author',
       name: 'Cascade Author',
@@ -28,8 +28,9 @@ describe('delete-user cascade across configs → versions → render jobs', () =
     })
 
     const [config] = await db
-      .insert(schema.configs)
+      .insert(schema.listings)
       .values({
+        kind: 'status_line',
         slug: 'cascade-config',
         authorId: 'cascade-author',
         status: 'published',
@@ -38,54 +39,54 @@ describe('delete-user cascade across configs → versions → render jobs', () =
     const configId = config?.id as string
 
     const [version] = await db
-      .insert(schema.configVersions)
+      .insert(schema.listingVersions)
       .values({
-        configId,
+        listingId: configId,
+        kind: 'status_line',
         versionNumber: 1,
         title: 'Cascade Config',
         description: '',
         source: '#!/bin/bash\necho hi',
         interpreter: 'bash',
         contentSha256: 'sha-cascade',
-        status: 'approved',
       })
       .returning()
     const versionId = version?.id as string
 
     await db.insert(schema.renderJobs).values({
-      configVersionId: versionId,
+      versionId,
       status: 'queued',
     })
 
     // Sanity: rows exist before the delete.
     expect(
-      await db.select().from(schema.configs).where(eq(schema.configs.id, configId)),
-    ).toHaveLength(1)
-    expect(
-      await db.select().from(schema.configVersions).where(eq(schema.configVersions.id, versionId)),
+      await db.select().from(schema.listings).where(eq(schema.listings.id, configId)),
     ).toHaveLength(1)
     expect(
       await db
         .select()
-        .from(schema.renderJobs)
-        .where(eq(schema.renderJobs.configVersionId, versionId)),
+        .from(schema.listingVersions)
+        .where(eq(schema.listingVersions.id, versionId)),
+    ).toHaveLength(1)
+    expect(
+      await db.select().from(schema.renderJobs).where(eq(schema.renderJobs.versionId, versionId)),
     ).toHaveLength(1)
 
-    // Delete the user. configs cascades off user; versions cascade off configs;
+    // Delete the user. listings cascades off user; versions cascade off listings;
     // render jobs cascade off versions. Everything downstream must be gone.
     await db.delete(schema.user).where(eq(schema.user.id, 'cascade-author'))
 
     expect(
-      await db.select().from(schema.configs).where(eq(schema.configs.id, configId)),
-    ).toHaveLength(0)
-    expect(
-      await db.select().from(schema.configVersions).where(eq(schema.configVersions.id, versionId)),
+      await db.select().from(schema.listings).where(eq(schema.listings.id, configId)),
     ).toHaveLength(0)
     expect(
       await db
         .select()
-        .from(schema.renderJobs)
-        .where(eq(schema.renderJobs.configVersionId, versionId)),
+        .from(schema.listingVersions)
+        .where(eq(schema.listingVersions.id, versionId)),
+    ).toHaveLength(0)
+    expect(
+      await db.select().from(schema.renderJobs).where(eq(schema.renderJobs.versionId, versionId)),
     ).toHaveLength(0)
   })
 })

@@ -33,4 +33,15 @@ describe('SignInPrompt', () => {
     fireEvent.click(button)
     expect(socialSignIn).toHaveBeenCalledWith(expect.objectContaining({ provider: 'github' }))
   })
+
+  it('renders an optional description explaining what awaits after sign-in', () => {
+    render(
+      <SignInPrompt
+        title="Sign in to submit a status line or mod"
+        description="We render real previews in a sandbox and review every submission before it goes live."
+      />,
+    )
+
+    expect(screen.getByText(/render real previews in a sandbox/i)).toBeTruthy()
+  })
 })

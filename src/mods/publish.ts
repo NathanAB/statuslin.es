@@ -1,30 +1,22 @@
 import { eq, type SQL, sql } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
-import { type ModFootprint, type ModStatus, modVersions } from '@/db/schema'
+import { listingVersions, type ModFootprint, type ModStatus } from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { mergeTags } from '@/lib/derived-tags'
 import { COMMIT_SHA } from './curation'
 import type { CommitComparison } from './github'
 import { MOD_SCENARIO_KEY, versionIsRendered } from './queries'
-
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
 
 /** A mod's tags plus the one its footprint implies, as the gallery's badges and filters read them. */
 export function modAllTags(tags: string[], footprint: ModFootprint): string[] {
   return mergeTags(tags, footprint.calls.includes('$.http.fetch') ? ['network-access'] : [])
 }
 
-/**
- * `description` is the target's plugin.json description, so the listing describes the live version.
- * Publishing is the review: it ends the draft's unreviewed page for good (ADR 0014).
- */
 export function publishedRow(target: PublishVersion, tags: string[], description: string) {
   return {
     currentVersionId: target.id,
     status: 'published' as const satisfies ModStatus,
     allTags: modAllTags(tags, target.footprint),
     description,
-    unreviewedPageAt: null,
   }
 }
 
@@ -47,27 +39,36 @@ export interface PublishVersion {
   rendered: boolean
 }
 
-export async function loadVersions(db: Db, where: SQL | undefined): Promise<PublishVersion[]> {
-  return db
+export async function loadVersions(db: AppDb, where: SQL | undefined): Promise<PublishVersion[]> {
+  const rows = await db
     .select({
-      id: modVersions.id,
-      repoUrl: modVersions.repoUrl,
-      path: modVersions.path,
-      commitSha: modVersions.commitSha,
-      pluginVersion: modVersions.pluginVersion,
-      footprint: modVersions.footprint,
+      id: listingVersions.id,
+      repoUrl: listingVersions.repoUrl,
+      path: listingVersions.path,
+      commitSha: listingVersions.commitSha,
+      pluginVersion: listingVersions.pluginVersion,
+      footprint: listingVersions.footprint,
       rendered: sql<boolean>`${versionIsRendered}`,
     })
-    .from(modVersions)
+    .from(listingVersions)
     .where(where)
+  return rows.map((row) => ({
+    id: row.id,
+    repoUrl: row.repoUrl ?? '',
+    path: row.path ?? '',
+    commitSha: row.commitSha ?? '',
+    pluginVersion: row.pluginVersion,
+    footprint: row.footprint ?? { events: [], calls: [] },
+    rendered: row.rendered,
+  }))
 }
 
 export async function loadCurrentVersion(
-  db: Db,
+  db: AppDb,
   mod: { currentVersionId: string | null },
 ): Promise<PublishVersion | null> {
   if (!mod.currentVersionId) return null
-  const [current] = await loadVersions(db, eq(modVersions.id, mod.currentVersionId))
+  const [current] = await loadVersions(db, eq(listingVersions.id, mod.currentVersionId))
   if (!current) {
     throw new Error(`current_version_id ${mod.currentVersionId} names no version`)
   }

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { getPublishedModListings } from '@/mods/published-listings'
+import { getPublishedModListings } from '@/mods/queries'
 import { addDesktopTheme, addTheme, openTestDb, seedMod, type TestDb } from './seed-mods'
 
 let db: TestDb

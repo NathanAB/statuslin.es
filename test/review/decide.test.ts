@@ -12,24 +12,23 @@ import {
   rejectAndEmailVersion,
   rejectVersion,
   requeueRenderJob,
-  retryApprovalEmail,
-  retryRejectionEmail,
   runNetworkPreview,
   setReadsClaudeToken,
 } from '@/review/decide'
 import { submitConfig } from '@/submit/submit'
 import { processNextRenderJob } from '@/submit/worker'
-import { insertSubmission, setReviewState } from '../fixtures/submission'
+import { insertSubmission } from '../fixtures/submission'
 import { migratedPGlite } from '../helpers/test-db'
 
 async function seedVersionWithJob(
   db: ReturnType<typeof drizzle<typeof schema>>,
-  opts: { status: 'queued' | 'running' | 'done' | 'failed' | 'held'; networkHosts: string[] },
+  opts: { status: schema.RenderJobStatus; networkHosts: string[] },
 ): Promise<string> {
   // assumes an author 'u1' is seeded in beforeAll, like the other DB tests
   const [cfg] = await db
-    .insert(schema.configs)
+    .insert(schema.listings)
     .values({
+      kind: 'status_line',
       slug: `s-${Date.now()}-${Math.random()}`,
       authorId: 'u1',
       status: 'draft',
@@ -37,9 +36,10 @@ async function seedVersionWithJob(
     .returning()
   if (!cfg) throw new Error('no config')
   const [ver] = await db
-    .insert(schema.configVersions)
+    .insert(schema.listingVersions)
     .values({
-      configId: cfg.id,
+      listingId: cfg.id,
+      kind: 'status_line',
       versionNumber: 1,
       title: 'T',
       source: '#!/bin/bash\necho hi',
@@ -50,7 +50,7 @@ async function seedVersionWithJob(
     .returning()
   if (!ver) throw new Error('no version')
   await insertSubmission(db, ver.id, 'u1')
-  await db.insert(schema.renderJobs).values({ configVersionId: ver.id, status: opts.status })
+  await db.insert(schema.renderJobs).values({ versionId: ver.id, status: opts.status })
   return ver.id
 }
 
@@ -78,7 +78,7 @@ afterAll(async () => {
 // Each test submits as the shared author 'u1'; clear configs between tests so the per-author
 // rate limit doesn't accumulate across them (cascades to versions, render jobs, votes, copies).
 beforeEach(async () => {
-  await db.delete(schema.configs)
+  await db.delete(schema.listings)
 })
 
 describe('approveVersion', () => {
@@ -99,7 +99,7 @@ describe('approveVersion', () => {
     const v = vRows[0]
     expect(v?.status).toBe('approved')
     expect(v?.reviewedBy).toBe('admin1')
-    const cRows = await db.select().from(schema.configs).where(eq(schema.configs.id, configId))
+    const cRows = await db.select().from(schema.listings).where(eq(schema.listings.id, configId))
     const c = cRows[0]
     expect(c?.status).toBe('published')
     expect(c?.currentVersionId).toBe(versionId)
@@ -118,7 +118,7 @@ describe('approveVersion', () => {
 })
 
 describe('approval email delivery', () => {
-  it('emails the verified author after publishing and stores the Resend id', async () => {
+  it('emails the verified author after publishing and records emailSentAt', async () => {
     await db.update(schema.user).set({ emailVerified: true }).where(eq(schema.user.id, 'u1'))
     const { configId, versionId } = await submitConfig(db, {
       authorId: 'u1',
@@ -147,17 +147,15 @@ describe('approval email delivery', () => {
       .where(eq(schema.submissions.id, versionId))
     expect(version).toMatchObject({
       status: 'approved',
-      approvalEmailStatus: 'sent',
-      approvalEmailId: 'email_approved',
-      approvalEmailError: null,
+      emailError: null,
     })
-    expect(version?.approvalEmailSentAt).toBeInstanceOf(Date)
-    const [config] = await db.select().from(schema.configs).where(eq(schema.configs.id, configId))
+    expect(version?.emailSentAt).toBeInstanceOf(Date)
+    const [config] = await db.select().from(schema.listings).where(eq(schema.listings.id, configId))
     expect(config?.status).toBe('published')
     expect(config?.currentVersionId).toBe(versionId)
   })
 
-  it('keeps the version published and marks an unconfirmed transport outcome ambiguous', async () => {
+  it('keeps the version published and records emailError when delivery fails', async () => {
     await db.update(schema.user).set({ emailVerified: true }).where(eq(schema.user.id, 'u1'))
     const { configId, versionId } = await submitConfig(db, {
       authorId: 'u1',
@@ -172,20 +170,20 @@ describe('approval email delivery', () => {
       db,
       versionId,
       'admin1',
-      vi.fn().mockRejectedValue(new Error('provider leaked author1@test.com')),
+      vi.fn().mockRejectedValue(new Error('Resend unavailable')),
     )
 
-    expect(result).toEqual({ delivery: 'ambiguous' })
+    expect(result).toEqual({ delivery: 'failed' })
     const [version] = await db
       .select()
       .from(schema.submissions)
       .where(eq(schema.submissions.id, versionId))
     expect(version).toMatchObject({
       status: 'approved',
-      approvalEmailStatus: 'ambiguous',
-      approvalEmailError: 'Email delivery could not be confirmed',
+      emailSentAt: null,
+      emailError: 'Resend unavailable',
     })
-    const [config] = await db.select().from(schema.configs).where(eq(schema.configs.id, configId))
+    const [config] = await db.select().from(schema.listings).where(eq(schema.listings.id, configId))
     expect(config?.status).toBe('published')
     expect(config?.currentVersionId).toBe(versionId)
   })
@@ -206,108 +204,11 @@ describe('approval email delivery', () => {
 
     expect(result).toEqual({ delivery: 'unavailable' })
     expect(send).not.toHaveBeenCalled()
-  })
-
-  it('retries a failed approval email and rejects another retry after it is sent', async () => {
-    await db.update(schema.user).set({ emailVerified: true }).where(eq(schema.user.id, 'u1'))
-    const { versionId } = await submitConfig(db, {
-      authorId: 'u1',
-      title: 'Retry approval email',
-      description: '',
-      interpreter: 'bash',
-      source: 'x',
-    })
-    await processNextRenderJob(db, new FakeSandboxRunner())
-    await approveAndEmailVersion(
-      db,
-      versionId,
-      'admin1',
-      vi.fn().mockRejectedValue(new Error('offline')),
-    )
-    await setReviewState(db, versionId, { approvalEmailStatus: 'failed' })
-    const send = vi.fn().mockResolvedValue({ id: 'email_retry_approved' })
-
-    const result = await retryApprovalEmail(db, versionId, send)
-
-    expect(result).toEqual({ delivery: 'sent' })
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({ versionId }))
-    await expect(retryApprovalEmail(db, versionId, send)).rejects.toMatchObject({ status: 409 })
-  })
-
-  it('rejects retry for a version that is not approved', async () => {
-    const { versionId } = await submitConfig(db, {
-      authorId: 'u1',
-      title: 'Pending approval',
-      description: '',
-      interpreter: 'bash',
-      source: 'x',
-    })
-
-    await expect(retryApprovalEmail(db, versionId, vi.fn())).rejects.toMatchObject({ status: 409 })
-  })
-
-  it('does not send for a legacy approved version without approval delivery state', async () => {
-    const { versionId } = await submitConfig(db, {
-      authorId: 'u1',
-      title: 'Legacy approval',
-      description: '',
-      interpreter: 'bash',
-      source: 'x',
-    })
-    await db
-      .update(schema.submissions)
-      .set({ status: 'approved', approvalEmailStatus: null })
-      .where(eq(schema.submissions.id, versionId))
-    const send = vi.fn()
-
-    await expect(retryApprovalEmail(db, versionId, send)).rejects.toMatchObject({ status: 409 })
-    expect(send).not.toHaveBeenCalled()
-  })
-
-  it('claims approval delivery before sending so a concurrent retry cannot dispatch', async () => {
-    await db.update(schema.user).set({ emailVerified: true }).where(eq(schema.user.id, 'u1'))
-    const { versionId } = await submitConfig(db, {
-      authorId: 'u1',
-      title: 'Concurrent approval retry',
-      description: '',
-      interpreter: 'bash',
-      source: 'x',
-    })
-    await processNextRenderJob(db, new FakeSandboxRunner())
-    await approveVersion(db, versionId, 'admin1')
-    await setReviewState(db, versionId, { approvalEmailStatus: 'failed' })
-
-    let resolveSuccess!: (value: { id: string }) => void
-    let markSuccessStarted!: () => void
-    const successResult = new Promise<{ id: string }>((resolve) => {
-      resolveSuccess = resolve
-    })
-    const successStarted = new Promise<void>((resolve) => {
-      markSuccessStarted = resolve
-    })
-
-    const successfulRetry = retryApprovalEmail(db, versionId, () => {
-      markSuccessStarted()
-      return successResult
-    })
-    await successStarted
-    const concurrentSend = vi.fn()
-    await expect(retryApprovalEmail(db, versionId, concurrentSend)).rejects.toMatchObject({
-      status: 409,
-    })
-    expect(concurrentSend).not.toHaveBeenCalled()
-    resolveSuccess({ id: 'email_approval_won' })
-    await successfulRetry
-
     const [version] = await db
       .select()
       .from(schema.submissions)
       .where(eq(schema.submissions.id, versionId))
-    expect(version).toMatchObject({
-      approvalEmailStatus: 'sent',
-      approvalEmailId: 'email_approval_won',
-      approvalEmailError: null,
-    })
+    expect(version).toMatchObject({ status: 'approved', emailSentAt: null, emailError: null })
   })
 })
 
@@ -327,7 +228,7 @@ describe('rejectVersion', () => {
       .where(eq(schema.submissions.id, versionId))
     const v = vRows[0]
     expect(v?.status).toBe('rejected')
-    const cRows = await db.select().from(schema.configs).where(eq(schema.configs.id, configId))
+    const cRows = await db.select().from(schema.listings).where(eq(schema.listings.id, configId))
     const c = cRows[0]
     expect(c?.status).toBe('draft')
   })
@@ -360,7 +261,7 @@ describe('rejectVersion', () => {
     })
   })
 
-  it('stores a trimmed rejection reason with pending email delivery', async () => {
+  it('stores a trimmed rejection reason', async () => {
     const { versionId } = await submitConfig(db, {
       authorId: 'u1',
       title: 'Stored reason',
@@ -378,7 +279,6 @@ describe('rejectVersion', () => {
     expect(version).toMatchObject({
       status: 'rejected',
       rejectionReason: 'Remove the updater.',
-      rejectionEmailStatus: 'pending',
     })
   })
 
@@ -390,7 +290,7 @@ describe('rejectVersion', () => {
 })
 
 describe('rejection email delivery', () => {
-  it('emails the verified author and stores the Resend id', async () => {
+  it('emails the verified author and records emailSentAt', async () => {
     await db.update(schema.user).set({ emailVerified: true }).where(eq(schema.user.id, 'u1'))
     const { versionId } = await submitConfig(db, {
       authorId: 'u1',
@@ -419,14 +319,12 @@ describe('rejection email delivery', () => {
       .where(eq(schema.submissions.id, versionId))
     expect(version).toMatchObject({
       status: 'rejected',
-      rejectionEmailStatus: 'sent',
-      rejectionEmailId: 'email_123',
-      rejectionEmailError: null,
+      emailError: null,
     })
-    expect(version?.rejectionEmailSentAt).toBeInstanceOf(Date)
+    expect(version?.emailSentAt).toBeInstanceOf(Date)
   })
 
-  it('keeps the rejection and marks an unconfirmed transport outcome ambiguous', async () => {
+  it('keeps the rejection and records emailError when delivery fails', async () => {
     await db.update(schema.user).set({ emailVerified: true }).where(eq(schema.user.id, 'u1'))
     const { versionId } = await submitConfig(db, {
       authorId: 'u1',
@@ -435,11 +333,11 @@ describe('rejection email delivery', () => {
       interpreter: 'bash',
       source: 'x',
     })
-    const send = vi.fn().mockRejectedValue(new Error('provider leaked author1@test.com'))
+    const send = vi.fn().mockRejectedValue(new Error('Resend unavailable'))
 
     const result = await rejectAndEmailVersion(db, versionId, 'admin1', 'Fix it.', send)
 
-    expect(result).toEqual({ delivery: 'ambiguous' })
+    expect(result).toEqual({ delivery: 'failed' })
     const [version] = await db
       .select()
       .from(schema.submissions)
@@ -447,8 +345,8 @@ describe('rejection email delivery', () => {
     expect(version).toMatchObject({
       status: 'rejected',
       rejectionReason: 'Fix it.',
-      rejectionEmailStatus: 'ambiguous',
-      rejectionEmailError: 'Email delivery could not be confirmed',
+      emailSentAt: null,
+      emailError: 'Resend unavailable',
     })
   })
 
@@ -467,156 +365,11 @@ describe('rejection email delivery', () => {
 
     expect(result).toEqual({ delivery: 'unavailable' })
     expect(send).not.toHaveBeenCalled()
-  })
-
-  it('retries a failed rejection email using the stored reason', async () => {
-    await db.update(schema.user).set({ emailVerified: true }).where(eq(schema.user.id, 'u1'))
-    const { versionId } = await submitConfig(db, {
-      authorId: 'u1',
-      title: 'Retry email',
-      description: '',
-      interpreter: 'bash',
-      source: 'x',
-    })
-    await rejectAndEmailVersion(
-      db,
-      versionId,
-      'admin1',
-      'Use a pinned source.',
-      vi.fn().mockRejectedValue(new Error('offline')),
-    )
-    await setReviewState(db, versionId, { rejectionEmailStatus: 'failed' })
-    const send = vi.fn().mockResolvedValue({ id: 'email_retry' })
-
-    const result = await retryRejectionEmail(db, versionId, send)
-
-    expect(result).toEqual({ delivery: 'sent' })
-    expect(send).toHaveBeenCalledWith(
-      expect.objectContaining({ versionId, reason: 'Use a pinned source.' }),
-    )
-  })
-
-  it('claims rejection delivery before sending so a concurrent retry cannot dispatch', async () => {
-    await db.update(schema.user).set({ emailVerified: true }).where(eq(schema.user.id, 'u1'))
-    const { versionId } = await submitConfig(db, {
-      authorId: 'u1',
-      title: 'Concurrent retry',
-      description: '',
-      interpreter: 'bash',
-      source: 'x',
-    })
-    await rejectVersion(db, versionId, 'admin1', 'Use a pinned source.')
-    await setReviewState(db, versionId, { rejectionEmailStatus: 'failed' })
-
-    let resolveSuccess!: (value: { id: string }) => void
-    let markSuccessStarted!: () => void
-    const successResult = new Promise<{ id: string }>((resolve) => {
-      resolveSuccess = resolve
-    })
-    const successStarted = new Promise<void>((resolve) => {
-      markSuccessStarted = resolve
-    })
-
-    const successfulRetry = retryRejectionEmail(db, versionId, () => {
-      markSuccessStarted()
-      return successResult
-    })
-    await successStarted
-    const concurrentSend = vi.fn()
-    await expect(retryRejectionEmail(db, versionId, concurrentSend)).rejects.toMatchObject({
-      status: 409,
-    })
-    expect(concurrentSend).not.toHaveBeenCalled()
-    resolveSuccess({ id: 'email_won' })
-    await successfulRetry
-
     const [version] = await db
       .select()
       .from(schema.submissions)
       .where(eq(schema.submissions.id, versionId))
-    expect(version).toMatchObject({
-      rejectionEmailStatus: 'sent',
-      rejectionEmailId: 'email_won',
-      rejectionEmailError: null,
-    })
-  })
-
-  it('blocks resubmission while rejection delivery is in flight', async () => {
-    await db.update(schema.user).set({ emailVerified: true }).where(eq(schema.user.id, 'u1'))
-    const rejected = await submitConfig(db, {
-      authorId: 'u1',
-      title: 'In-flight rejection',
-      description: '',
-      interpreter: 'bash',
-      source: 'echo original',
-    })
-    await rejectVersion(db, rejected.versionId, 'admin1', 'Change the script.')
-
-    let finishSend!: (value: { id: string }) => void
-    let markSendStarted!: () => void
-    const sendResult = new Promise<{ id: string }>((resolve) => {
-      finishSend = resolve
-    })
-    const sendStarted = new Promise<void>((resolve) => {
-      markSendStarted = resolve
-    })
-    const delivery = retryRejectionEmail(db, rejected.versionId, () => {
-      markSendStarted()
-      return sendResult
-    })
-    await sendStarted
-
-    await expect(
-      submitConfig(
-        db,
-        {
-          authorId: 'u1',
-          title: 'Corrected title',
-          description: '',
-          interpreter: 'bash',
-          source: 'echo corrected',
-        },
-        { rejectedVersionId: rejected.versionId },
-      ),
-    ).rejects.toMatchObject({ status: 409 })
-    const versions = await db
-      .select()
-      .from(schema.configVersions)
-      .where(eq(schema.configVersions.configId, rejected.configId))
-    expect(versions).toHaveLength(1)
-
-    finishSend({ id: 'email_in_flight' })
-    await expect(delivery).resolves.toEqual({ delivery: 'sent' })
-  })
-
-  it('rejects a stale rejection retry after a corrected version exists', async () => {
-    await db.update(schema.user).set({ emailVerified: true }).where(eq(schema.user.id, 'u1'))
-    const rejected = await submitConfig(db, {
-      authorId: 'u1',
-      title: 'Original title',
-      description: '',
-      interpreter: 'bash',
-      source: 'echo original',
-    })
-    await rejectVersion(db, rejected.versionId, 'admin1', 'Change the script.')
-    await setReviewState(db, rejected.versionId, { rejectionEmailStatus: 'failed' })
-    await submitConfig(
-      db,
-      {
-        authorId: 'u1',
-        title: 'Renamed correction',
-        description: '',
-        interpreter: 'bash',
-        source: 'echo corrected',
-      },
-      { rejectedVersionId: rejected.versionId },
-    )
-    const send = vi.fn()
-
-    await expect(retryRejectionEmail(db, rejected.versionId, send)).rejects.toMatchObject({
-      status: 409,
-    })
-    expect(send).not.toHaveBeenCalled()
+    expect(version).toMatchObject({ status: 'rejected', emailSentAt: null, emailError: null })
   })
 })
 
@@ -632,14 +385,14 @@ describe('requeueRenderJob', () => {
     await db
       .update(schema.renderJobs)
       .set({ status: 'failed', error: 'boom', attempts: 3, finishedAt: new Date() })
-      .where(eq(schema.renderJobs.configVersionId, versionId))
+      .where(eq(schema.renderJobs.versionId, versionId))
 
     await requeueRenderJob(db, versionId)
 
     const [job] = await db
       .select()
       .from(schema.renderJobs)
-      .where(eq(schema.renderJobs.configVersionId, versionId))
+      .where(eq(schema.renderJobs.versionId, versionId))
     expect(job?.status).toBe('queued')
     expect(job?.error).toBeNull()
     expect(job?.attempts).toBe(0)
@@ -657,14 +410,14 @@ describe('requeueRenderJob', () => {
     await db
       .update(schema.renderJobs)
       .set({ attempts: 1 })
-      .where(eq(schema.renderJobs.configVersionId, versionId))
+      .where(eq(schema.renderJobs.versionId, versionId))
 
     await expect(requeueRenderJob(db, versionId)).resolves.toBeUndefined()
 
     const [job] = await db
       .select()
       .from(schema.renderJobs)
-      .where(eq(schema.renderJobs.configVersionId, versionId))
+      .where(eq(schema.renderJobs.versionId, versionId))
     expect(job).toMatchObject({ status: 'queued', attempts: 1 })
   })
 
@@ -683,14 +436,14 @@ describe('requeueRenderJob', () => {
     await db
       .update(schema.renderJobs)
       .set({ status: 'done', finishedAt: new Date() })
-      .where(eq(schema.renderJobs.configVersionId, versionId))
+      .where(eq(schema.renderJobs.versionId, versionId))
 
     await expect(requeueRenderJob(db, versionId)).rejects.toThrow()
 
     const [job] = await db
       .select()
       .from(schema.renderJobs)
-      .where(eq(schema.renderJobs.configVersionId, versionId))
+      .where(eq(schema.renderJobs.versionId, versionId))
     expect(job?.status).toBe('done')
   })
 })
@@ -701,7 +454,7 @@ describe('requeueRenderJob on a cut-off render', () => {
     await db
       .update(schema.renderJobs)
       .set({ startedAt, attempts: 2 })
-      .where(eq(schema.renderJobs.configVersionId, versionId))
+      .where(eq(schema.renderJobs.versionId, versionId))
     return versionId
   }
   const cutOff = () => new Date(Date.now() - STALE_RUNNING_JOB_MS - 1000)
@@ -710,7 +463,7 @@ describe('requeueRenderJob on a cut-off render', () => {
     const [row] = await db
       .select()
       .from(schema.renderJobs)
-      .where(eq(schema.renderJobs.configVersionId, versionId))
+      .where(eq(schema.renderJobs.versionId, versionId))
     return row
   }
 
@@ -746,7 +499,7 @@ describe('runNetworkPreview', () => {
     const [job] = await db
       .select()
       .from(schema.renderJobs)
-      .where(eq(schema.renderJobs.configVersionId, versionId))
+      .where(eq(schema.renderJobs.versionId, versionId))
     expect(job?.status).toBe('queued')
   })
 
@@ -763,7 +516,7 @@ describe('requeueRenderJob held-job invariant', () => {
     const [job] = await db
       .select()
       .from(schema.renderJobs)
-      .where(eq(schema.renderJobs.configVersionId, versionId))
+      .where(eq(schema.renderJobs.versionId, versionId))
     expect(job?.status).toBe('held') // untouched
   })
 })
@@ -774,8 +527,8 @@ describe('setReadsClaudeToken', () => {
     await setReadsClaudeToken(db, versionId, true, 'u1')
     const [ver] = await db
       .select()
-      .from(schema.configVersions)
-      .where(eq(schema.configVersions.id, versionId))
+      .from(schema.listingVersions)
+      .where(eq(schema.listingVersions.id, versionId))
     const [submission] = await db
       .select()
       .from(schema.submissions)
@@ -789,10 +542,10 @@ describe('findReviewedItem', () => {
   it('returns the id and slug of the config a version belongs to', async () => {
     const versionId = await seedVersionWithJob(db, { status: 'done', networkHosts: [] })
     const [ver] = await db
-      .select({ configId: schema.configVersions.configId, slug: schema.configs.slug })
-      .from(schema.configVersions)
-      .innerJoin(schema.configs, eq(schema.configs.id, schema.configVersions.configId))
-      .where(eq(schema.configVersions.id, versionId))
+      .select({ configId: schema.listingVersions.listingId, slug: schema.listings.slug })
+      .from(schema.listingVersions)
+      .innerJoin(schema.listings, eq(schema.listings.id, schema.listingVersions.listingId))
+      .where(eq(schema.listingVersions.id, versionId))
     expect(await findReviewedItem(db, versionId)).toEqual({
       kind: 'status_line',
       configId: ver?.configId,

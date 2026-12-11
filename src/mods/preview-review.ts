@@ -2,16 +2,18 @@ import { writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { eq, sql } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
-import { modDesktopPreviews, modPreviews, modThemes, modVersions } from '@/db/schema'
+import { listingVersions, themes } from '@/db/schema'
+import type { AppDb } from '@/db/types'
+import { fetchPreviewPng, previewImageUrl } from '@/lib/r2'
 import type { AnsiSegment } from '@/render/types'
 import { fenceUntrusted, type VersionPin } from './content-prompt'
-import { desktopPreviewJoin, terminalPreviewJoin } from './queries'
+import {
+  desktopPreviewJoin,
+  desktopPreviewTable,
+  terminalPreview,
+  terminalPreviewJoin,
+} from './queries'
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
-/** A theme new or changed since the live version, as /admin marks it. `name` is the author's text. */
 export interface ChangedTheme {
   kind: 'terminal' | 'desktop'
   key: string
@@ -19,31 +21,22 @@ export interface ChangedTheme {
   change: 'new' | 'changed'
 }
 
-/** What a human compares before a mod's previews go live: the README beside both previews. */
 export interface PreviewReview {
   pin: VersionPin
   readme: string | null
-  /** Empty when the mod draws nothing in the terminal. */
   terminal: AnsiSegment[]
-  /** Null when the mod draws nothing in Claude Desktop. */
   desktopPng: Uint8Array | null
-  /**
-   * The themes the version carries, each reviewed on /admin with its preview and file. /admin shows
-   * only a plugin's newest version, so an older one's themes are read at its commit instead.
-   */
+  desktopImageUrl?: string | null
   themes: {
     terminal: number
     desktop: number
     versionNumber: number
     newestVersionNumber: number
-    /** The live version's number when one is live and differs from this one, else null. */
     liveVersionNumber: number | null
-    /** The themes new or changed since the live version, in name order. */
     changed: ChangedTheme[]
   }
 }
 
-/** Saves a PNG where the operator can open it, and returns its path. */
 export type PngWriter = (fileName: string, png: Uint8Array) => string
 
 export const writeTmpPng: PngWriter = (fileName, png) => {
@@ -79,10 +72,16 @@ function terminalLines(segments: AnsiSegment[]): string[] {
   return ['terminal preview:', ...rows.map((row) => `  ${row}`)]
 }
 
-function desktopLine({ pin, desktopPng }: PreviewReview, writePng: PngWriter): string {
-  if (!desktopPng) return 'Claude Desktop: draws nothing in Claude Desktop'
-  const name = `${pin.slug.replace(/[^a-z0-9-]/gi, '_')}-${pin.commitSha.slice(0, 12)}-desktop.png`
-  return `Claude Desktop shot: ${writePng(name, desktopPng)}`
+function desktopLine(
+  { pin, desktopPng, desktopImageUrl }: PreviewReview,
+  writePng: PngWriter,
+): string {
+  if (desktopPng) {
+    const name = `${pin.slug.replace(/[^a-z0-9-]/gi, '_')}-${pin.commitSha.slice(0, 12)}-desktop.png`
+    return `Claude Desktop shot: ${writePng(name, desktopPng)}`
+  }
+  if (desktopImageUrl) return `Claude Desktop shot: ${desktopImageUrl}`
+  return 'Claude Desktop: draws nothing in Claude Desktop'
 }
 
 const counted = (count: number, kind: string) =>
@@ -91,7 +90,6 @@ const counted = (count: number, kind: string) =>
 const themeWhere = (theme: ChangedTheme) =>
   theme.kind === 'terminal' ? `themes/${theme.key}.json` : `Desktop theme ${theme.key}`
 
-/** One WARN line per theme new or changed since the live version, so none hides in a long pack. */
 function changedThemeLines({ changed, liveVersionNumber }: PreviewReview['themes']): string[] {
   return changed.map(
     (theme) =>
@@ -99,9 +97,12 @@ function changedThemeLines({ changed, liveVersionNumber }: PreviewReview['themes
   )
 }
 
-function themesLines({ pin, themes }: PreviewReview): string[] {
-  const { versionNumber: v, newestVersionNumber: newest } = themes
-  const kinds = [...counted(themes.terminal, 'terminal'), ...counted(themes.desktop, 'Desktop')]
+function themesLines({ pin, themes: themeInfo }: PreviewReview): string[] {
+  const { versionNumber: v, newestVersionNumber: newest } = themeInfo
+  const kinds = [
+    ...counted(themeInfo.terminal, 'terminal'),
+    ...counted(themeInfo.desktop, 'Desktop'),
+  ]
   if (kinds.length === 0) return []
   return [
     `themes: ${kinds.join(' and ')} in v${v} at ${pin.commitSha}. Read each theme's preview beside its exact file or switch steps on /admin, under "Curated theme plugins", before --apply.`,
@@ -110,11 +111,10 @@ function themesLines({ pin, themes }: PreviewReview): string[] {
           `WARN themes-not-newest: v${v} is not this plugin's newest version (v${newest}), and /admin shows only the newest version's themes. Read v${v}'s theme files at ${pin.commitSha} before --apply.`,
         ]
       : []),
-    ...changedThemeLines(themes),
+    ...changedThemeLines(themeInfo),
   ]
 }
 
-/** The lines carry author text unescaped; print each through `terminalLine`. */
 export function previewReviewLines(review: PreviewReview, writePng: PngWriter): string[] {
   return [
     `review ${review.pin.slug} at ${review.pin.commitSha}: does each preview show what the README says the mod draws?`,
@@ -125,31 +125,32 @@ export function previewReviewLines(review: PreviewReview, writePng: PngWriter): 
   ]
 }
 
-/** A rendered version's stored clean-main previews, as the gallery would show them. */
 export async function storedPreviews(
-  db: Db,
+  db: AppDb,
   versionId: string,
 ): Promise<
-  Pick<PreviewReview, 'terminal' | 'desktopPng'> & {
+  Pick<PreviewReview, 'terminal' | 'desktopPng' | 'desktopImageUrl'> & {
     themes: Omit<PreviewReview['themes'], 'liveVersionNumber' | 'changed'>
   }
 > {
   const [row] = await db
     .select({
-      segments: modPreviews.segments,
-      png: modDesktopPreviews.png,
-      terminalThemes: sql<number>`(select count(*) from ${modThemes} where ${modThemes.modVersionId} = ${modVersions.id} and ${modThemes.kind} = 'terminal')::int`,
-      desktopThemes: sql<number>`(select count(*) from ${modThemes} where ${modThemes.modVersionId} = ${modVersions.id} and ${modThemes.kind} = 'desktop')::int`,
-      versionNumber: modVersions.versionNumber,
-      newestVersionNumber: sql<number>`(select max(newest.version_number) from ${modVersions} newest where newest.mod_id = ${modVersions.modId})::int`,
+      segments: terminalPreview.segments,
+      imageKey: desktopPreviewTable.imageKey,
+      terminalThemes: sql<number>`(select count(*) from ${themes} where ${themes.listingVersionId} = ${listingVersions.id} and ${themes.kind} = 'terminal')::int`,
+      desktopThemes: sql<number>`(select count(*) from ${themes} where ${themes.listingVersionId} = ${listingVersions.id} and ${themes.kind} = 'desktop')::int`,
+      versionNumber: listingVersions.versionNumber,
+      newestVersionNumber: sql<number>`(select max(newest.version_number) from ${listingVersions} newest where newest.listing_id = ${listingVersions.listingId})::int`,
     })
-    .from(modVersions)
-    .leftJoin(modPreviews, terminalPreviewJoin)
-    .leftJoin(modDesktopPreviews, desktopPreviewJoin)
-    .where(eq(modVersions.id, versionId))
+    .from(listingVersions)
+    .leftJoin(terminalPreview, terminalPreviewJoin)
+    .leftJoin(desktopPreviewTable, desktopPreviewJoin)
+    .where(eq(listingVersions.id, versionId))
+  const desktopPng = row?.imageKey ? await fetchPreviewPng(row.imageKey) : null
   return {
     terminal: row?.segments ?? [],
-    desktopPng: row?.png ?? null,
+    desktopPng,
+    desktopImageUrl: row?.imageKey ? previewImageUrl(row.imageKey) : null,
     themes: {
       terminal: row?.terminalThemes ?? 0,
       desktop: row?.desktopThemes ?? 0,

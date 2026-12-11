@@ -14,7 +14,7 @@ describe('DetailByline', () => {
     expect(container.innerHTML).toBe('')
   })
 
-  it('credits the author alone, with no dot', () => {
+  it('credits the author alone, with no separator dots', () => {
     render(<DetailByline author={AUTHOR} source={null} license={null} />)
 
     expect(screen.getByText('by')).toBeTruthy()
@@ -24,13 +24,13 @@ describe('DetailByline', () => {
     expect(screen.queryByText('·')).toBeNull()
   })
 
-  it('leads each later fact with its dot, so a wrapped line never ends on one', () => {
+  it('spaces facts cleanly without middots that become orphans when wrapped on mobile', () => {
     render(<DetailByline author={AUTHOR} source={SOURCE} license="MIT licence" />)
 
-    const dots = screen.getAllByText('·')
-    expect(dots).toHaveLength(2)
-    expect(dots[0]?.parentElement?.textContent).toBe('·source at 0123456')
-    expect(dots[1]?.parentElement?.textContent).toBe('·MIT licence')
+    expect(screen.queryByText('·')).toBeNull()
+    expect(screen.getByRole('link', { name: /@octocat/ })).toBeTruthy()
+    expect(screen.getByRole('link', { name: '0123456' })).toBeTruthy()
+    expect(screen.getByText('MIT licence')).toBeTruthy()
   })
 
   it('links the source after its lead words', () => {
@@ -54,20 +54,13 @@ describe('DetailByline', () => {
     expect(link.parentElement?.textContent).toBe('original source')
   })
 
-  it('puts no dot before the first fact when there is no author', () => {
-    render(<DetailByline author={null} source={null} license="MIT licence" />)
-
-    expect(screen.getByText('MIT licence')).toBeTruthy()
-    expect(screen.queryByText('·')).toBeNull()
-  })
-
   it('keeps the facts in author, source, licence order', () => {
     const { container } = render(
       <DetailByline author={AUTHOR} source={SOURCE} license="MIT licence" />,
     )
 
     expect(container.textContent?.replace(/\s+/g, ' ')).toBe(
-      'by@octocat·source at 0123456·MIT licence',
+      'by@octocatsource at 0123456MIT licence',
     )
   })
 })

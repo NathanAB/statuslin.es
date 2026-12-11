@@ -26,35 +26,36 @@ afterAll(async () => {
   await client.close()
 })
 beforeEach(async () => {
-  await db.delete(schema.configs)
+  await db.delete(schema.listings)
   await db.delete(schema.renderJobs)
 })
 
 // Insert a queued render job whose createdAt is `ageSec` seconds ago.
 async function seedQueuedJob(ageSec: number, sha: string) {
   const [cfg] = await db
-    .insert(schema.configs)
+    .insert(schema.listings)
     .values({
+      kind: 'status_line',
       slug: `s-${sha.slice(0, 6)}`,
       authorId: 'u1',
       status: 'draft',
     })
     .returning()
   const [ver] = await db
-    .insert(schema.configVersions)
+    .insert(schema.listingVersions)
     .values({
-      configId: cfg!.id,
+      listingId: cfg!.id,
+      kind: 'status_line',
       versionNumber: 1,
       title: 'T',
       description: '',
       source: '#!/bin/bash\necho x',
       interpreter: 'bash',
       contentSha256: sha,
-      status: 'pending',
     })
     .returning()
   await db.insert(schema.renderJobs).values({
-    configVersionId: ver!.id,
+    versionId: ver!.id,
     status: 'queued',
     createdAt: new Date(Date.now() - ageSec * 1000),
   })

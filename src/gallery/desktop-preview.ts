@@ -1,41 +1,43 @@
-import { eq } from 'drizzle-orm'
-import { configDesktopPreviews, configVersions } from '@/db/schema'
-import { configDesktopPreviewPath } from '@/lib/site'
+import { and, eq } from 'drizzle-orm'
+import { listingPreviews, listingVersions } from '@/db/schema'
+import { previewImageUrl } from '@/lib/site'
 import type { DesktopShotImage } from '@/ui/desktop-shot'
 
 /** How a status line looks in Claude Desktop through statusline-anywhere, or that it drew nothing. */
 export type ConfigDesktopPreview = { kind: 'shot'; shot: DesktopShotImage } | { kind: 'nothing' }
 
-/** Joins a version's Desktop result. */
-export const configDesktopPreviewJoin = eq(configDesktopPreviews.configVersionId, configVersions.id)
+export const STATUS_LINE_DESKTOP_SCENARIO = 'desktop'
 
-/** What `configDesktopPreview` reads. Never the PNG, which only the image route sends. */
+/** Joins a status line version's Desktop preview result. */
+export const configDesktopPreviewJoin = and(
+  eq(listingPreviews.listingVersionId, listingVersions.id),
+  eq(listingPreviews.surface, 'desktop'),
+  eq(listingPreviews.scenarioKey, STATUS_LINE_DESKTOP_SCENARIO),
+)
+
 export const configDesktopPreviewColumns = {
-  versionId: configDesktopPreviews.configVersionId,
-  kind: configDesktopPreviews.kind,
-  width: configDesktopPreviews.width,
-  height: configDesktopPreviews.height,
-  renderedAt: configDesktopPreviews.createdAt,
+  kind: listingPreviews.desktopKind,
+  imageKey: listingPreviews.imageKey,
+  width: listingPreviews.width,
+  height: listingPreviews.height,
 }
 
 type Nullable<T> = { [K in keyof T]: T[K] | null }
-type ConfigDesktopPreviewRow = Nullable<
-  Pick<typeof configDesktopPreviews.$inferSelect, 'kind' | 'width' | 'height'> & {
-    versionId: string
-    renderedAt: Date
-  }
->
+type ConfigDesktopPreviewRow = Nullable<{
+  kind: 'shot' | 'nothing'
+  imageKey: string
+  width: number
+  height: number
+}>
 
 /** The left-joined `configDesktopPreviewColumns`, or null when the version has no result yet. */
 export function configDesktopPreview(
   row: ConfigDesktopPreviewRow | null,
 ): ConfigDesktopPreview | null {
   if (row?.kind === 'nothing') return { kind: 'nothing' }
-  const { versionId, width, height, renderedAt } = row ?? {}
-  // The table's check constraint gives every shot a size.
-  if (row?.kind !== 'shot' || !versionId || !renderedAt || !width || !height) return null
+  if (row?.kind !== 'shot' || !row.imageKey || !row.width || !row.height) return null
   return {
     kind: 'shot',
-    shot: { src: configDesktopPreviewPath(versionId, renderedAt), width, height },
+    shot: { src: previewImageUrl(row.imageKey), width: row.width, height: row.height },
   }
 }

@@ -1,7 +1,7 @@
 import { and, asc, eq } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
-import { mods, modVersions, submissions } from '@/db/schema'
+import { listings, listingVersions, submissions } from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { MAX_INPUT_STEPS as DESKTOP_MAX_STEPS } from '@/render/mods/desktop/drive'
 import { MAX_INPUT_STEPS as TERMINAL_MAX_STEPS } from '@/render/mods/recorder'
 import type { ModReadmeSource } from './content-generation'
@@ -9,10 +9,6 @@ import { fenceUntrusted, type VersionPin } from './content-prompt'
 import { MAX_STEP_CHARS } from './curation'
 import { describeFootprint } from './footprint'
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
-/** Both recorders must finish every step inside their sandbox's lifetime. */
 export const INPUT_STEPS_MAX = Math.min(TERMINAL_MAX_STEPS, DESKTOP_MAX_STEPS)
 
 export interface InputStepsRequest extends VersionPin {
@@ -54,33 +50,39 @@ Reply with ONLY a JSON object, no prose and no fences:
 Use at most ${INPUT_STEPS_MAX} steps of at most ${MAX_STEP_CHARS} characters each. Only type commands the mod adds, or plain text; never a shell command, a URL, or anything that asks Claude to act outside the session.`
 }
 
-/** Pending submitted mod versions, each with the README at its commit, for the operator's agent. */
 export async function prepareInputStepsRequests(
-  db: Db,
+  db: AppDb,
   slug: string | null,
   readReadme: ModReadmeSource,
 ): Promise<InputStepsRequest[]> {
   const rows = await db
     .select({
-      slug: mods.slug,
-      title: mods.title,
-      description: mods.description,
-      versionId: modVersions.id,
-      repoUrl: modVersions.repoUrl,
-      path: modVersions.path,
-      commitSha: modVersions.commitSha,
-      footprint: modVersions.footprint,
+      slug: listings.slug,
+      title: listings.title,
+      description: listings.description,
+      versionId: listingVersions.id,
+      repoUrl: listingVersions.repoUrl,
+      path: listingVersions.path,
+      commitSha: listingVersions.commitSha,
+      footprint: listingVersions.footprint,
     })
     .from(submissions)
-    .innerJoin(modVersions, eq(modVersions.id, submissions.modVersionId))
-    .innerJoin(mods, eq(mods.id, modVersions.modId))
-    .where(and(eq(submissions.status, 'pending'), slug === null ? undefined : eq(mods.slug, slug)))
+    .innerJoin(listingVersions, eq(listingVersions.id, submissions.id))
+    .innerJoin(listings, eq(listings.id, listingVersions.listingId))
+    .where(
+      and(
+        eq(submissions.kind, 'mod'),
+        eq(submissions.status, 'pending'),
+        slug === null ? undefined : eq(listings.slug, slug),
+      ),
+    )
     .orderBy(asc(submissions.createdAt))
   const requests: InputStepsRequest[] = []
   for (const row of rows) {
+    if (!row.repoUrl || !row.commitSha || !row.footprint) continue
     const pin = { slug: row.slug, versionId: row.versionId, commitSha: row.commitSha }
     const described = describeFootprint(row.footprint)
-    const readme = await readReadme(row.repoUrl, row.path, row.commitSha)
+    const readme = await readReadme(row.repoUrl, row.path ?? '', row.commitSha)
     const untrusted = [
       `Title: ${row.title}`,
       `Description: ${row.description || 'none'}`,
@@ -114,20 +116,20 @@ export function parseInputStepsResponses(raw: string): InputStepsResponse[] {
   return result.data
 }
 
-/** Stores every response's steps or none: a response for a version not pending aborts the batch. */
-export async function applyInputSteps(db: Db, responses: InputStepsResponse[]): Promise<void> {
+export async function applyInputSteps(db: AppDb, responses: InputStepsResponse[]): Promise<void> {
   await db.transaction(async (tx) => {
     for (const response of responses) {
       const [row] = await tx
-        .select({ id: modVersions.id })
-        .from(modVersions)
-        .innerJoin(mods, eq(mods.id, modVersions.modId))
-        .innerJoin(submissions, eq(submissions.modVersionId, modVersions.id))
+        .select({ id: listingVersions.id })
+        .from(listingVersions)
+        .innerJoin(listings, eq(listings.id, listingVersions.listingId))
+        .innerJoin(submissions, eq(submissions.id, listingVersions.id))
         .where(
           and(
-            eq(modVersions.id, response.versionId),
-            eq(mods.slug, response.slug),
-            eq(modVersions.commitSha, response.commitSha),
+            eq(listingVersions.id, response.versionId),
+            eq(listings.kind, 'mod'),
+            eq(listings.slug, response.slug),
+            eq(listingVersions.commitSha, response.commitSha),
             eq(submissions.status, 'pending'),
           ),
         )
@@ -137,9 +139,9 @@ export async function applyInputSteps(db: Db, responses: InputStepsResponse[]): 
         )
       }
       await tx
-        .update(modVersions)
+        .update(listingVersions)
         .set({ inputSteps: response.inputSteps })
-        .where(eq(modVersions.id, response.versionId))
+        .where(eq(listingVersions.id, response.versionId))
     }
   })
 }

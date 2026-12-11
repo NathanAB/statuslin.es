@@ -1,6 +1,6 @@
 import { and, desc, eq, ne } from 'drizzle-orm'
-import type { PgDatabase } from 'drizzle-orm/pg-core'
-import { configs, configVersions, user } from '@/db/schema'
+import { listings, listingVersions, user } from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import type { AnsiSegment, Interpreter } from '@/render/types'
 import { galleryCardSelection, mapCardRows } from './card-rows'
 import {
@@ -11,9 +11,6 @@ import {
   sharedTagCount,
 } from './queries'
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
 export interface RelatedConfig {
   configId: string
   slug: string
@@ -23,7 +20,6 @@ export interface RelatedConfig {
   preview: AnsiSegment[] | null
 }
 
-/** How many other configs a config page links to in "More status lines". */
 export const RELATED_LIMIT = 6
 
 function tagOverlap(left: string[], right: Set<string>): number {
@@ -31,21 +27,27 @@ function tagOverlap(left: string[], right: Set<string>): number {
 }
 
 export async function getRelatedConfigs(
-  db: Db,
+  db: AppDb,
   slug: string,
   limit = RELATED_LIMIT,
 ): Promise<RelatedConfig[]> {
   const [viewed] = await db
-    .select({ allTags: configs.allTags })
-    .from(configs)
-    .where(eq(configs.slug, slug))
+    .select({ allTags: listings.allTags })
+    .from(listings)
+    .where(and(eq(listings.kind, 'status_line'), eq(listings.slug, slug)))
   const viewedTags = new Set(viewed?.allTags ?? [])
 
   const rows = await db
-    .select({ config: configs, version: configVersions })
-    .from(configs)
-    .innerJoin(configVersions, eq(configVersions.id, configs.currentVersionId))
-    .where(and(eq(configs.status, 'published'), ne(configs.slug, slug)))
+    .select({ config: listings, version: listingVersions })
+    .from(listings)
+    .innerJoin(listingVersions, eq(listingVersions.id, listings.currentVersionId))
+    .where(
+      and(
+        eq(listings.kind, 'status_line'),
+        eq(listings.status, 'published'),
+        ne(listings.slug, slug),
+      ),
+    )
 
   const ranked = [...rows]
     .sort((a, b) => {
@@ -58,10 +60,8 @@ export async function getRelatedConfigs(
     })
     .slice(0, limit)
 
-  const cardPreviews = await selectCardPreviews(
-    db,
-    ranked.map((r) => r.version.contentSha256),
-  )
+  const shas = ranked.flatMap((r) => (r.version.contentSha256 ? [r.version.contentSha256] : []))
+  const cardPreviews = await selectCardPreviews(db, shas)
 
   return ranked.map((r) => ({
     configId: r.config.id,
@@ -69,35 +69,35 @@ export async function getRelatedConfigs(
     title: r.version.title,
     interpreter: coerceInterpreter(r.version.interpreter),
     copyCount: r.config.copyCount,
-    preview: cardPreviews.get(r.version.contentSha256) ?? null,
+    preview: r.version.contentSha256 ? (cardPreviews.get(r.version.contentSha256) ?? null) : null,
   }))
 }
 
-/**
- * Up to `limit` published status lines carrying any of `tags`: most shared tags first, then the
- * most copied, then the newest. For a mod page, since src/gallery cannot query mods.
- */
 export async function getConfigsSharingTags(
-  db: Db,
+  db: AppDb,
   tags: string[],
   limit: number,
 ): Promise<GalleryCard[]> {
   if (tags.length === 0) return []
   const rows = await db
     .select(galleryCardSelection)
-    .from(configs)
-    .innerJoin(configVersions, eq(configVersions.id, configs.currentVersionId))
-    .leftJoin(user, eq(user.id, configs.authorId))
-    .where(and(eq(configs.status, 'published'), hasAnyTag(configs.allTags, tags)))
+    .from(listings)
+    .innerJoin(listingVersions, eq(listingVersions.id, listings.currentVersionId))
+    .leftJoin(user, eq(user.id, listings.authorId))
+    .where(
+      and(
+        eq(listings.kind, 'status_line'),
+        eq(listings.status, 'published'),
+        hasAnyTag(listings.allTags, tags),
+      ),
+    )
     .orderBy(
-      desc(sharedTagCount(configs.allTags, tags)),
-      desc(configs.copyCount),
-      desc(configs.createdAt),
+      desc(sharedTagCount(listings.allTags, tags)),
+      desc(listings.copyCount),
+      desc(listings.createdAt),
     )
     .limit(limit)
-  const cardPreviews = await selectCardPreviews(
-    db,
-    rows.map((row) => row.version.contentSha256),
-  )
+  const shas = rows.flatMap((row) => (row.version.contentSha256 ? [row.version.contentSha256] : []))
+  const cardPreviews = await selectCardPreviews(db, shas)
   return mapCardRows(rows, cardPreviews)
 }

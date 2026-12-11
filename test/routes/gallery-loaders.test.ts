@@ -53,7 +53,7 @@ async function addPublishedMod(slug: string, allTags: string[]) {
     repoUrl: `https://github.com/octocat/${slug}`,
   })
   await setCurrentVersion(db, modId, versionId)
-  await db.update(schema.mods).set({ allTags }).where(eq(schema.mods.id, modId))
+  await db.update(schema.listings).set({ allTags }).where(eq(schema.listings.id, modId))
 }
 
 beforeAll(async () => {

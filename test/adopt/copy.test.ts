@@ -31,11 +31,12 @@ afterAll(async () => {
 
 async function makeConfig(
   slug: string,
-  status: 'published' | 'draft' | 'pending' = 'published',
+  status: schema.ListingStatus = 'published',
 ): Promise<string> {
   const rows = await db
-    .insert(schema.configs)
+    .insert(schema.listings)
     .values({
+      kind: 'status_line',
       slug,
       authorId: 'author',
       status,
@@ -57,7 +58,7 @@ describe('recordCopy', () => {
   it('does not increment non-published configs', async () => {
     const configId = await makeConfig('copy-draft', 'draft')
     expect(await recordCopy(db, configId, 'ip-1')).toBe(0)
-    const rows = await db.select().from(schema.configs).where(eq(schema.configs.id, configId))
+    const rows = await db.select().from(schema.listings).where(eq(schema.listings.id, configId))
     expect(rows[0]?.copyCount).toBe(0)
   })
   it('counts at most once per ip per config (dedup by ip hash)', async () => {
@@ -67,7 +68,7 @@ describe('recordCopy', () => {
     expect(await recordCopy(db, configId, 'ip-hash-A')).toBe(1)
     // a different ip → counts
     expect(await recordCopy(db, configId, 'ip-hash-B')).toBe(2)
-    const rows = await db.select().from(schema.configs).where(eq(schema.configs.id, configId))
+    const rows = await db.select().from(schema.listings).where(eq(schema.listings.id, configId))
     expect(rows[0]?.copyCount).toBe(2)
   })
   it('dedup is per-config: the same ip still counts on a different config', async () => {
@@ -82,13 +83,13 @@ describe('recordCopy', () => {
     expect(await recordCopy(db, configId, 'ip-x')).toBe(1) // one real copy
     expect(await recordCopy(db, configId, null)).toBe(1) // null → current count, no increment
     expect(await recordCopy(db, configId, null)).toBe(1)
-    const cfg = await db.select().from(schema.configs).where(eq(schema.configs.id, configId))
+    const cfg = await db.select().from(schema.listings).where(eq(schema.listings.id, configId))
     expect(cfg[0]?.copyCount).toBe(1)
-    // the null calls wrote no copy_events row — only the one real copy did
+    // the null calls wrote no listing_copy_events row — only the one real copy did
     const events = await db
       .select()
-      .from(schema.copyEvents)
-      .where(eq(schema.copyEvents.configId, configId))
+      .from(schema.listingCopyEvents)
+      .where(eq(schema.listingCopyEvents.listingId, configId))
     expect(events.length).toBe(1)
   })
 })
@@ -96,22 +97,22 @@ describe('recordCopy', () => {
 describe('findCopiedConfig', () => {
   async function publishVersion(configId: string): Promise<string> {
     const [ver] = await db
-      .insert(schema.configVersions)
+      .insert(schema.listingVersions)
       .values({
-        configId,
+        listingId: configId,
+        kind: 'status_line',
         versionNumber: 1,
         title: 'T',
         source: '#!/bin/bash\necho hi',
         interpreter: 'bash',
         contentSha256: `sha-${randomUUID()}`,
-        status: 'approved',
       })
       .returning()
     if (!ver) throw new Error('insert failed')
     await db
-      .update(schema.configs)
+      .update(schema.listings)
       .set({ currentVersionId: ver.id })
-      .where(eq(schema.configs.id, configId))
+      .where(eq(schema.listings.id, configId))
     return ver.id
   }
 

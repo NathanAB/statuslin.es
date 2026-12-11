@@ -10,13 +10,15 @@ import { TextLink } from '@/ui/text'
 export function StatuslineAnywhereLink({
   surface,
 }: {
-  surface: 'config_page' | 'desktop_guide' | 'status_lines_vs_mods_guide'
+  surface: 'config_page' | 'home_hero' | 'desktop_guide' | 'status_lines_vs_mods_guide'
 }) {
   const posthog = usePostHog()
   return (
     <TextLink
       href={
-        surface === 'config_page' ? modPath(STATUSLINE_ANYWHERE_MOD_SLUG) : STATUSLINE_ANYWHERE_URL
+        surface === 'config_page' || surface === 'home_hero'
+          ? modPath(STATUSLINE_ANYWHERE_MOD_SLUG)
+          : STATUSLINE_ANYWHERE_URL
       }
       onClick={() => posthog?.capture('statusline_anywhere_link_clicked', { surface })}
     >

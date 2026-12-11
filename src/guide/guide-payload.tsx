@@ -1,11 +1,20 @@
-import { SAMPLE_STDIN_JSON } from '@/guide/examples'
+import { SAMPLE_STDIN_JSON, STDIN_FIELD_GUIDE } from '@/guide/examples'
 import { GUIDE_SECTION as S } from '@/guide/guide-sections'
-import { GuideStdinFields } from '@/guide/guide-stdin-fields'
 import { HighlightedCode } from '@/ui/highlighted-code'
 import { Stack } from '@/ui/layout'
+import { MetaList } from '@/ui/meta-list'
 import { SectionAnchor } from '@/ui/page-section'
 import { SideBySide } from '@/ui/side-by-side'
 import { Heading, Text, TextLink } from '@/ui/text'
+
+export function GuideStdinFields() {
+  return (
+    <Stack gap={3}>
+      <Text muted>What each field holds, including the ones only some sessions send:</Text>
+      <MetaList items={STDIN_FIELD_GUIDE} />
+    </Stack>
+  )
+}
 
 /** The guide's "The JSON your script receives": the sample payload beside what each field holds. */
 export function GuidePayload({ payloadHtml }: { payloadHtml: string }) {

@@ -26,30 +26,31 @@ beforeAll(async () => {
     .onConflictDoNothing()
   const sha = 'c'.repeat(64)
   const [cfg] = await db
-    .insert(schema.configs)
+    .insert(schema.listings)
     .values({
+      kind: 'status_line',
       slug: 'card-one',
       authorId: 'u1',
       status: 'published',
     })
     .returning()
   const [ver] = await db
-    .insert(schema.configVersions)
+    .insert(schema.listingVersions)
     .values({
-      configId: cfg!.id,
+      listingId: cfg!.id,
+      kind: 'status_line',
       versionNumber: 1,
       title: 'Card One',
       description: 'd',
       source: '#!/bin/bash\necho hi',
       interpreter: 'bash',
       contentSha256: sha,
-      status: 'approved',
     })
     .returning()
   await db
-    .update(schema.configs)
+    .update(schema.listings)
     .set({ currentVersionId: ver!.id })
-    .where(eq(schema.configs.id, cfg!.id))
+    .where(eq(schema.listings.id, cfg!.id))
   await storePreviews(db, sha, [
     {
       scenarioKey: 'clean-main',

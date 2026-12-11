@@ -1,8 +1,9 @@
 import type { PGlite } from '@electric-sql/pglite'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/pglite'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import * as schema from '@/db/schema'
+import { legacyPreviewKey, previewImageUrl } from '@/lib/r2'
 import { buildMarketplace } from '@/mods/marketplace'
 import {
   getMarketplaceRows,
@@ -30,7 +31,7 @@ beforeAll(async () => {
   db = drizzle({ client, schema })
 })
 beforeEach(async () => {
-  await db.delete(schema.mods)
+  await db.delete(schema.listings)
 })
 afterAll(async () => {
   await client.close()
@@ -45,9 +46,10 @@ type Rendering = 'scenario-preview' | 'other-scenario' | 'none'
 
 async function addVersion(modId: string, versionNumber: number, rendering: Rendering, path = '') {
   const [version] = await db
-    .insert(schema.modVersions)
+    .insert(schema.listingVersions)
     .values({
-      modId,
+      listingId: modId,
+      kind: 'mod',
       versionNumber,
       repoUrl: 'https://github.com/octocat/mods',
       path,
@@ -59,8 +61,9 @@ async function addVersion(modId: string, versionNumber: number, rendering: Rende
     .returning()
   const versionId = version?.id as string
   if (rendering === 'scenario-preview' || rendering === 'other-scenario') {
-    await db.insert(schema.modPreviews).values({
-      modVersionId: versionId,
+    await db.insert(schema.listingPreviews).values({
+      listingVersionId: versionId,
+      surface: 'terminal',
       scenarioKey: rendering === 'scenario-preview' ? MOD_SCENARIO_KEY : 'git-dirty',
       segments: [{ text: 'meter' }],
       claudeCodeVersion: '2.1.0',
@@ -76,12 +79,15 @@ async function addMod(
   path = '',
 ): Promise<{ modId: string; versionId: string }> {
   const [mod] = await db
-    .insert(schema.mods)
-    .values({ slug, pluginName: slug, title: slug, authorGithub: 'octocat', status })
+    .insert(schema.listings)
+    .values({ kind: 'mod', slug, pluginName: slug, title: slug, authorGithub: 'octocat', status })
     .returning()
   const modId = mod?.id as string
   const versionId = await addVersion(modId, 1, rendering, path)
-  await db.update(schema.mods).set({ currentVersionId: versionId }).where(eq(schema.mods.id, modId))
+  await db
+    .update(schema.listings)
+    .set({ currentVersionId: versionId })
+    .where(eq(schema.listings.id, modId))
   return { modId, versionId }
 }
 
@@ -121,9 +127,13 @@ describe('getMarketplaceRows', () => {
   it("serves the current version's commit, not an older one", async () => {
     const { modId, versionId: older } = await addMod('repinned', 'published', 'none')
     const current = await addVersion(modId, 2, 'none')
-    await db.update(schema.mods).set({ currentVersionId: current }).where(eq(schema.mods.id, modId))
+    await db
+      .update(schema.listings)
+      .set({ currentVersionId: current })
+      .where(eq(schema.listings.id, modId))
     const shaOf = async (id: string) =>
-      (await db.query.modVersions.findFirst({ where: eq(schema.modVersions.id, id) }))?.commitSha
+      (await db.query.listingVersions.findFirst({ where: eq(schema.listingVersions.id, id) }))
+        ?.commitSha
 
     const [row] = await getMarketplaceRows(db)
 
@@ -135,9 +145,9 @@ describe('getMarketplaceRows', () => {
     await addMod('zeta', 'published', 'scenario-preview')
     await addMod('alpha', 'published', 'none')
     await db
-      .update(schema.mods)
+      .update(schema.listings)
       .set({ description: 'First', tags: ['minimal'] })
-      .where(eq(schema.mods.slug, 'alpha'))
+      .where(eq(schema.listings.slug, 'alpha'))
 
     const rows = await getMarketplaceRows(db)
 
@@ -174,8 +184,8 @@ describe('hasAnyMods', () => {
 describe('versionIsRendered', () => {
   async function renderedVersionIds(): Promise<string[]> {
     const rows = await db
-      .select({ id: schema.modVersions.id })
-      .from(schema.modVersions)
+      .select({ id: schema.listingVersions.id })
+      .from(schema.listingVersions)
       .where(versionIsRendered)
     return rows.map((r) => r.id)
   }
@@ -196,7 +206,10 @@ describe('versionIsRendered', () => {
 
   it('counts a mod that drew nothing in the terminal and a shot in Claude Desktop', async () => {
     const { versionId } = await addMod('anywhere', 'published', 'scenario-preview')
-    await db.update(schema.modPreviews).set({ segments: [] })
+    await db
+      .update(schema.listingPreviews)
+      .set({ segments: [] })
+      .where(eq(schema.listingPreviews.surface, 'terminal'))
     await addDesktopPreview(db, versionId)
 
     expect(await renderedVersionIds()).toEqual([versionId])
@@ -208,9 +221,9 @@ describe('getModDetail', () => {
     const { modId } = await addMod('meter', 'published', 'scenario-preview', 'plugins/meter')
     const footprint = { events: ['ui.render{component=AbovePrompt}'], calls: ['$.fs.read'] }
     await db
-      .update(schema.modVersions)
+      .update(schema.listingVersions)
       .set({ footprint })
-      .where(eq(schema.modVersions.modId, modId))
+      .where(eq(schema.listingVersions.listingId, modId))
 
     expect(await getModDetail(db, 'meter')).toEqual({
       id: modId,
@@ -253,13 +266,18 @@ describe('getModDetail', () => {
 
   async function recordTerminal(modId: string, segments: AnsiSegment[]) {
     const [version] = await db
-      .select({ id: schema.modVersions.id })
-      .from(schema.modVersions)
-      .where(eq(schema.modVersions.modId, modId))
+      .select({ id: schema.listingVersions.id })
+      .from(schema.listingVersions)
+      .where(eq(schema.listingVersions.listingId, modId))
     await db
-      .update(schema.modPreviews)
+      .update(schema.listingPreviews)
       .set({ segments })
-      .where(eq(schema.modPreviews.modVersionId, version?.id as string))
+      .where(
+        and(
+          eq(schema.listingPreviews.listingVersionId, version?.id as string),
+          eq(schema.listingPreviews.surface, 'terminal'),
+        ),
+      )
   }
 
   // A Desktop theme mod's terminal recording is only Claude Code's error for its hook. The page
@@ -309,7 +327,6 @@ describe('getModDetail', () => {
     await db.insert(schema.submissions).values({
       id: versionId,
       kind: 'mod',
-      modVersionId: versionId,
       submittedBy: 'submitter',
       status: 'approved',
       reviewedAt: new Date('2026-10-02T23:30:00Z'),
@@ -321,9 +338,9 @@ describe('getModDetail', () => {
   it('dates the mod by its current version, as an ISO date', async () => {
     const { versionId } = await addMod('dated', 'published', 'scenario-preview')
     await db
-      .update(schema.modVersions)
+      .update(schema.listingVersions)
       .set({ createdAt: new Date('2026-09-30T12:00:00Z') })
-      .where(eq(schema.modVersions.id, versionId))
+      .where(eq(schema.listingVersions.id, versionId))
 
     expect((await getModDetail(db, 'dated'))?.updatedAt).toBe('2026-09-30')
   })
@@ -331,16 +348,16 @@ describe('getModDetail', () => {
   it('carries every tag the gallery card shows, for the header chips', async () => {
     const { modId } = await addMod('tagged', 'published', 'scenario-preview')
     await db
-      .update(schema.mods)
+      .update(schema.listings)
       .set({ allTags: ['cost', 'limits'] })
-      .where(eq(schema.mods.id, modId))
+      .where(eq(schema.listings.id, modId))
 
     expect((await getModDetail(db, 'tagged'))?.tags).toEqual(['cost', 'limits'])
   })
 
   it('carries the mod’s copy count, for the count next to the install button', async () => {
     const { modId } = await addMod('counted', 'published', 'scenario-preview')
-    await db.update(schema.mods).set({ copyCount: 7 }).where(eq(schema.mods.id, modId))
+    await db.update(schema.listings).set({ copyCount: 7 }).where(eq(schema.listings.id, modId))
 
     expect((await getModDetail(db, 'counted'))?.copyCount).toBe(7)
   })
@@ -354,16 +371,12 @@ describe('getModDetail', () => {
       desktop: {
         kind: 'shot',
         shot: {
-          src: expect.stringMatching(
-            new RegExp(`^/mod-previews/${versionId}/desktop\\.png\\?r=\\d+$`),
-          ),
+          src: previewImageUrl(legacyPreviewKey('mod', versionId, 'shot')),
           width: SEEDED_DESKTOP_SHOT.width,
           height: SEEDED_DESKTOP_SHOT.height,
         },
         card: {
-          src: expect.stringMatching(
-            new RegExp(`^/mod-previews/${versionId}/desktop\\.png\\?r=\\d+&image=card$`),
-          ),
+          src: previewImageUrl(legacyPreviewKey('mod', versionId, 'card')),
           width: SEEDED_DESKTOP_SHOT.cardWidth,
           height: SEEDED_DESKTOP_SHOT.cardHeight,
         },
@@ -378,9 +391,14 @@ describe('getModDetail', () => {
     await addDesktopPreview(db, versionId)
     const before = (await getModDetail(db, 'rerendered'))?.desktop
     await db
-      .update(schema.modDesktopPreviews)
-      .set({ createdAt: new Date(Date.now() + 60_000) })
-      .where(eq(schema.modDesktopPreviews.modVersionId, versionId))
+      .update(schema.listingPreviews)
+      .set({ imageKey: 'previews/rerendered.png' })
+      .where(
+        and(
+          eq(schema.listingPreviews.listingVersionId, versionId),
+          eq(schema.listingPreviews.surface, 'desktop'),
+        ),
+      )
     const after = (await getModDetail(db, 'rerendered'))?.desktop
 
     expect(before?.kind === 'shot' && after?.kind === 'shot').toBe(true)
@@ -400,13 +418,13 @@ describe('getModDetail', () => {
     const { versionId } = await addMod('copy', 'published', 'none')
     const { versionId: badId } = await addMod('bad-copy', 'published', 'none')
     await db
-      .update(schema.modVersions)
+      .update(schema.listingVersions)
       .set({ generatedContent: content })
-      .where(eq(schema.modVersions.id, versionId))
+      .where(eq(schema.listingVersions.id, versionId))
     await db
-      .update(schema.modVersions)
+      .update(schema.listingVersions)
       .set({ generatedContent: { whatItShows: ['A meter'], requirements: [], behaviorNotes: [] } })
-      .where(eq(schema.modVersions.id, badId))
+      .where(eq(schema.listingVersions.id, badId))
 
     expect((await getModDetail(db, 'copy'))?.generatedContent).toEqual(content)
     expect((await getModDetail(db, 'bad-copy'))?.generatedContent).toBeNull()
@@ -434,7 +452,10 @@ describe('getModDetail', () => {
 
 describe('recordModCopy', () => {
   async function copyRows(modId: string) {
-    return db.select().from(schema.modCopyEvents).where(eq(schema.modCopyEvents.modId, modId))
+    return db
+      .select()
+      .from(schema.listingCopyEvents)
+      .where(eq(schema.listingCopyEvents.listingId, modId))
   }
 
   it('counts one copy per IP hash and records one row', async () => {

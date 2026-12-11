@@ -7,14 +7,7 @@
   },
   "files": {
     "ignoreUnknown": false,
-    "includes": [
-      "**",
-      "!**/routeTree.gen.ts",
-      "!src/db/auth-schema.ts",
-      "!drizzle",
-      "!scripts/seed-data/sources",
-      "!docs/redesign/*/prototype"
-    ]
+    "includes": ["**", "!**/routeTree.gen.ts", "!src/db/auth-schema.ts", "!drizzle"]
   },
   "formatter": {
     "enabled": true,
@@ -50,6 +43,7 @@
         "noDefaultExport": "error"
       },
       "nursery": {
+        "useExhaustiveSwitchCases": "error",
         "useTailwindSortedClasses": {
           "level": "error",
           "fix": "safe"

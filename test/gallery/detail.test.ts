@@ -35,12 +35,16 @@ afterAll(async () => {
 const SHA = 'c'.repeat(64)
 const SOURCE = '#!/usr/bin/env bash\necho detail'
 
-async function seed(status: string, slug = 'detail-one', sha = SHA, tags: string[] = []) {
-  // Insert the config first so the version's config_id FK is satisfiable, then
-  // back-patch the config's current_version_id (which has no FK constraint).
+async function seed(
+  status: schema.ListingStatus,
+  slug = 'detail-one',
+  sha = SHA,
+  tags: string[] = [],
+) {
   const cfgRows = await db
-    .insert(schema.configs)
+    .insert(schema.listings)
     .values({
+      kind: 'status_line',
       slug,
       authorId: 'u1',
       status,
@@ -50,9 +54,10 @@ async function seed(status: string, slug = 'detail-one', sha = SHA, tags: string
     .returning()
   const cfg = cfgRows[0]!
   const verRows = await db
-    .insert(schema.configVersions)
+    .insert(schema.listingVersions)
     .values({
-      configId: cfg.id,
+      listingId: cfg.id,
+      kind: 'status_line',
       versionNumber: 1,
       title: 'Detail One',
       description: 'd',
@@ -64,9 +69,9 @@ async function seed(status: string, slug = 'detail-one', sha = SHA, tags: string
   const ver = verRows[0]!
   await insertSubmission(db, ver.id, 'u1', { status: 'approved' })
   await db
-    .update(schema.configs)
+    .update(schema.listings)
     .set({ currentVersionId: ver.id })
-    .where(eq(schema.configs.id, cfg.id))
+    .where(eq(schema.listings.id, cfg.id))
   await storePreviews(db, sha, [
     {
       scenarioKey: 'clean-main',
@@ -119,10 +124,7 @@ describe('getConfigBySlug', () => {
 
   it('returns author and copyCount without public vote state on ConfigDetail', async () => {
     const cfg = await seed('published', 'detail-counts', 'e'.repeat(64))
-    await db
-      .update(schema.configs)
-      .set({ upvoteCount: 4, copyCount: 6 })
-      .where(eq(schema.configs.id, cfg.id))
+    await db.update(schema.listings).set({ copyCount: 6 }).where(eq(schema.listings.id, cfg.id))
 
     const detail = await getConfigBySlug(db, 'detail-counts')
     expect(detail?.copyCount).toBe(6)
@@ -138,9 +140,9 @@ describe('getConfigBySlug', () => {
   it('returns the stored sourceHtml when the version has it', async () => {
     const cfg = await seed('published', 'detail-html', 'abcd'.repeat(16))
     await db
-      .update(schema.configVersions)
+      .update(schema.listingVersions)
       .set({ sourceHtml: '<pre>STORED</pre>' })
-      .where(eq(schema.configVersions.configId, cfg.id))
+      .where(eq(schema.listingVersions.listingId, cfg.id))
     const detail = await getConfigBySlug(db, 'detail-html')
     expect(detail?.sourceHtml).toBe('<pre>STORED</pre>')
   })
@@ -159,9 +161,9 @@ describe('getConfigBySlug', () => {
   it('returns networkHosts for a published network config', async () => {
     const cfg = await seed('published', 'detail-network', '1234'.repeat(16))
     await db
-      .update(schema.configVersions)
+      .update(schema.listingVersions)
       .set({ networkHosts: ['wttr.in'] })
-      .where(eq(schema.configVersions.configId, cfg.id))
+      .where(eq(schema.listingVersions.listingId, cfg.id))
 
     const detail = await getConfigBySlug(db, 'detail-network')
     expect(detail?.networkHosts).toEqual(['wttr.in'])
@@ -170,9 +172,9 @@ describe('getConfigBySlug', () => {
   it('returns the stored license and sourceUrl when the version has them', async () => {
     const cfg = await seed('published', 'detail-licensed', 'aabb'.repeat(16))
     await db
-      .update(schema.configVersions)
+      .update(schema.listingVersions)
       .set({ license: 'MIT', sourceUrl: 'https://example.com/x' })
-      .where(eq(schema.configVersions.configId, cfg.id))
+      .where(eq(schema.listingVersions.listingId, cfg.id))
 
     const detail = await getConfigBySlug(db, 'detail-licensed')
     expect(detail?.license).toBe('MIT')
@@ -192,11 +194,11 @@ describe('getConfigBySlug', () => {
       .set({ reviewedAt: new Date('2026-07-06T12:00:00Z') })
       .where(
         inArray(
-          schema.submissions.configVersionId,
+          schema.submissions.id,
           db
-            .select({ id: schema.configVersions.id })
-            .from(schema.configVersions)
-            .where(eq(schema.configVersions.configId, cfg.id)),
+            .select({ id: schema.listingVersions.id })
+            .from(schema.listingVersions)
+            .where(eq(schema.listingVersions.listingId, cfg.id)),
         ),
       )
     const detail = await getConfigBySlug(db, 'detail-updated')
@@ -206,9 +208,9 @@ describe('getConfigBySlug', () => {
   it('updatedAt falls back to the config createdAt date when reviewedAt is null', async () => {
     const cfg = await seed('published', 'detail-noreview', '3333'.repeat(16))
     await db
-      .update(schema.configs)
+      .update(schema.listings)
       .set({ createdAt: new Date('2026-03-04T08:00:00Z') })
-      .where(eq(schema.configs.id, cfg.id))
+      .where(eq(schema.listings.id, cfg.id))
     const detail = await getConfigBySlug(db, 'detail-noreview')
     expect(detail?.updatedAt).toBe('2026-03-04')
   })

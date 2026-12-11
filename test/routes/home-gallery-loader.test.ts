@@ -78,16 +78,16 @@ beforeAll(async () => {
   testState.db = db
   const weatherVersion = await addPublishedMod('token-weather-usage')
   await db
-    .update(schema.modVersions)
+    .update(schema.listingVersions)
     .set({ generatedContent: MOD_COPY })
-    .where(eq(schema.modVersions.id, weatherVersion))
+    .where(eq(schema.listingVersions.id, weatherVersion))
   await addPublishedMod('other-mod')
   for (let i = 0; i < TOTAL - 3; i++) await addPublishedMod(`extra-mod-${i}`)
   const configId = await addPublishedConfig(db, 'commit-line')
   await db
-    .update(schema.configVersions)
+    .update(schema.listingVersions)
     .set({ generatedContent: CONFIG_COPY })
-    .where(eq(schema.configVersions.id, await currentVersionOf(db, configId)))
+    .where(eq(schema.listingVersions.id, await currentVersionOf(db, configId)))
   await db.update(schema.user).set({ username: 'linewriter' })
   // A plugin of theme files alone: on the themes row, never in the gallery (ADR 0012).
   await addTheme(db, await addPublishedMod('theme-pack'), { key: 'night', name: 'Night' })

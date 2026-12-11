@@ -26,10 +26,8 @@ import { Route as ThemesRouteImport } from './routes/themes'
 import { Route as DotwellKnownSecurityDottxtRouteImport } from './routes/[.]well-known.security[.]txt'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminReviewRouteImport } from './routes/admin/review'
-import { Route as AlternativesToolRouteImport } from './routes/alternatives.$tool'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as CSlugRouteImport } from './routes/c.$slug'
-import { Route as ComparePairRouteImport } from './routes/compare.$pair'
 import { Route as GuideAreClaudeCodeModsSafeRouteImport } from './routes/guide_.are-claude-code-mods-safe'
 import { Route as GuideClaudeCodeBuddyRouteImport } from './routes/guide_.claude-code-buddy'
 import { Route as GuideClaudeDesktopRouteImport } from './routes/guide_.claude-desktop'
@@ -45,15 +43,9 @@ import { Route as ThemesPaletteRouteImport } from './routes/themes_.$palette'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as BadgeCChar123slugChar125DotsvgRouteImport } from './routes/badge.c.{$slug}[.]svg'
 import { Route as BadgeModsChar123slugChar125DotsvgRouteImport } from './routes/badge.mods.{$slug}[.]svg'
-import { Route as ConfigPreviewsVersionIdDesktopDotpngRouteImport } from './routes/config-previews.$versionId.desktop[.]png'
-import { Route as ModPreviewsVersionIdDesktopDotpngRouteImport } from './routes/mod-previews.$versionId.desktop[.]png'
 import { Route as OgCChar123slugChar125DotpngRouteImport } from './routes/og.c.{$slug}[.]png'
 import { Route as OgModsChar123slugChar125DotpngRouteImport } from './routes/og.mods.{$slug}[.]png'
 import { Route as OgThemesChar123paletteChar125DotpngRouteImport } from './routes/og.themes.{$palette}[.]png'
-import { Route as ThemePreviewsThemeIdDesktopDotpngRouteImport } from './routes/theme-previews.$themeId.desktop[.]png'
-import { Route as AdminModPreviewsVersionIdDesktopDotpngRouteImport } from './routes/admin/mod-previews.$versionId.desktop[.]png'
-import { Route as AdminThemePreviewsThemeIdDesktopDotpngRouteImport } from './routes/admin/theme-previews.$themeId.desktop[.]png'
-import { Route as ModsUnreviewedOwnerPluginNameRouteImport } from './routes/mods.unreviewed.$owner.$pluginName'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -141,11 +133,6 @@ const AdminReviewRoute = AdminReviewRouteImport.update({
   path: '/admin/review',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AlternativesToolRoute = AlternativesToolRouteImport.update({
-  id: '/alternatives/$tool',
-  path: '/alternatives/$tool',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
@@ -154,11 +141,6 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
 const CSlugRoute = CSlugRouteImport.update({
   id: '/c/$slug',
   path: '/c/$slug',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ComparePairRoute = ComparePairRouteImport.update({
-  id: '/compare/$pair',
-  path: '/compare/$pair',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GuideAreClaudeCodeModsSafeRoute =
@@ -240,18 +222,6 @@ const BadgeModsChar123slugChar125DotsvgRoute =
     path: '/badge/mods/{$slug}.svg',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ConfigPreviewsVersionIdDesktopDotpngRoute =
-  ConfigPreviewsVersionIdDesktopDotpngRouteImport.update({
-    id: '/config-previews/$versionId/desktop.png',
-    path: '/config-previews/$versionId/desktop.png',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ModPreviewsVersionIdDesktopDotpngRoute =
-  ModPreviewsVersionIdDesktopDotpngRouteImport.update({
-    id: '/mod-previews/$versionId/desktop.png',
-    path: '/mod-previews/$versionId/desktop.png',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const OgCChar123slugChar125DotpngRoute =
   OgCChar123slugChar125DotpngRouteImport.update({
     id: '/og/c/{$slug}.png',
@@ -268,30 +238,6 @@ const OgThemesChar123paletteChar125DotpngRoute =
   OgThemesChar123paletteChar125DotpngRouteImport.update({
     id: '/og/themes/{$palette}.png',
     path: '/og/themes/{$palette}.png',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ThemePreviewsThemeIdDesktopDotpngRoute =
-  ThemePreviewsThemeIdDesktopDotpngRouteImport.update({
-    id: '/theme-previews/$themeId/desktop.png',
-    path: '/theme-previews/$themeId/desktop.png',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const AdminModPreviewsVersionIdDesktopDotpngRoute =
-  AdminModPreviewsVersionIdDesktopDotpngRouteImport.update({
-    id: '/admin/mod-previews/$versionId/desktop.png',
-    path: '/admin/mod-previews/$versionId/desktop.png',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const AdminThemePreviewsThemeIdDesktopDotpngRoute =
-  AdminThemePreviewsThemeIdDesktopDotpngRouteImport.update({
-    id: '/admin/theme-previews/$themeId/desktop.png',
-    path: '/admin/theme-previews/$themeId/desktop.png',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ModsUnreviewedOwnerPluginNameRoute =
-  ModsUnreviewedOwnerPluginNameRouteImport.update({
-    id: '/mods/unreviewed/$owner/$pluginName',
-    path: '/mods/unreviewed/$owner/$pluginName',
     getParentRoute: () => rootRouteImport,
   } as any)
 
@@ -312,10 +258,8 @@ export interface FileRoutesByFullPath {
   '/themes': typeof ThemesRoute
   '/.well-known/security.txt': typeof DotwellKnownSecurityDottxtRoute
   '/admin/review': typeof AdminReviewRoute
-  '/alternatives/$tool': typeof AlternativesToolRoute
   '/api/health': typeof ApiHealthRoute
   '/c/$slug': typeof CSlugRoute
-  '/compare/$pair': typeof ComparePairRoute
   '/guide/are-claude-code-mods-safe': typeof GuideAreClaudeCodeModsSafeRoute
   '/guide/claude-code-buddy': typeof GuideClaudeCodeBuddyRoute
   '/guide/claude-desktop': typeof GuideClaudeDesktopRoute
@@ -332,15 +276,9 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/badge/c/{$slug}.svg': typeof BadgeCChar123slugChar125DotsvgRoute
   '/badge/mods/{$slug}.svg': typeof BadgeModsChar123slugChar125DotsvgRoute
-  '/config-previews/$versionId/desktop.png': typeof ConfigPreviewsVersionIdDesktopDotpngRoute
-  '/mod-previews/$versionId/desktop.png': typeof ModPreviewsVersionIdDesktopDotpngRoute
   '/og/c/{$slug}.png': typeof OgCChar123slugChar125DotpngRoute
   '/og/mods/{$slug}.png': typeof OgModsChar123slugChar125DotpngRoute
   '/og/themes/{$palette}.png': typeof OgThemesChar123paletteChar125DotpngRoute
-  '/theme-previews/$themeId/desktop.png': typeof ThemePreviewsThemeIdDesktopDotpngRoute
-  '/admin/mod-previews/$versionId/desktop.png': typeof AdminModPreviewsVersionIdDesktopDotpngRoute
-  '/admin/theme-previews/$themeId/desktop.png': typeof AdminThemePreviewsThemeIdDesktopDotpngRoute
-  '/mods/unreviewed/$owner/$pluginName': typeof ModsUnreviewedOwnerPluginNameRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -359,10 +297,8 @@ export interface FileRoutesByTo {
   '/themes': typeof ThemesRoute
   '/.well-known/security.txt': typeof DotwellKnownSecurityDottxtRoute
   '/admin/review': typeof AdminReviewRoute
-  '/alternatives/$tool': typeof AlternativesToolRoute
   '/api/health': typeof ApiHealthRoute
   '/c/$slug': typeof CSlugRoute
-  '/compare/$pair': typeof ComparePairRoute
   '/guide/are-claude-code-mods-safe': typeof GuideAreClaudeCodeModsSafeRoute
   '/guide/claude-code-buddy': typeof GuideClaudeCodeBuddyRoute
   '/guide/claude-desktop': typeof GuideClaudeDesktopRoute
@@ -379,15 +315,9 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/badge/c/{$slug}.svg': typeof BadgeCChar123slugChar125DotsvgRoute
   '/badge/mods/{$slug}.svg': typeof BadgeModsChar123slugChar125DotsvgRoute
-  '/config-previews/$versionId/desktop.png': typeof ConfigPreviewsVersionIdDesktopDotpngRoute
-  '/mod-previews/$versionId/desktop.png': typeof ModPreviewsVersionIdDesktopDotpngRoute
   '/og/c/{$slug}.png': typeof OgCChar123slugChar125DotpngRoute
   '/og/mods/{$slug}.png': typeof OgModsChar123slugChar125DotpngRoute
   '/og/themes/{$palette}.png': typeof OgThemesChar123paletteChar125DotpngRoute
-  '/theme-previews/$themeId/desktop.png': typeof ThemePreviewsThemeIdDesktopDotpngRoute
-  '/admin/mod-previews/$versionId/desktop.png': typeof AdminModPreviewsVersionIdDesktopDotpngRoute
-  '/admin/theme-previews/$themeId/desktop.png': typeof AdminThemePreviewsThemeIdDesktopDotpngRoute
-  '/mods/unreviewed/$owner/$pluginName': typeof ModsUnreviewedOwnerPluginNameRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -407,10 +337,8 @@ export interface FileRoutesById {
   '/themes': typeof ThemesRoute
   '/.well-known/security.txt': typeof DotwellKnownSecurityDottxtRoute
   '/admin/review': typeof AdminReviewRoute
-  '/alternatives/$tool': typeof AlternativesToolRoute
   '/api/health': typeof ApiHealthRoute
   '/c/$slug': typeof CSlugRoute
-  '/compare/$pair': typeof ComparePairRoute
   '/guide_/are-claude-code-mods-safe': typeof GuideAreClaudeCodeModsSafeRoute
   '/guide_/claude-code-buddy': typeof GuideClaudeCodeBuddyRoute
   '/guide_/claude-desktop': typeof GuideClaudeDesktopRoute
@@ -427,15 +355,9 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/badge/c/{$slug}.svg': typeof BadgeCChar123slugChar125DotsvgRoute
   '/badge/mods/{$slug}.svg': typeof BadgeModsChar123slugChar125DotsvgRoute
-  '/config-previews/$versionId/desktop.png': typeof ConfigPreviewsVersionIdDesktopDotpngRoute
-  '/mod-previews/$versionId/desktop.png': typeof ModPreviewsVersionIdDesktopDotpngRoute
   '/og/c/{$slug}.png': typeof OgCChar123slugChar125DotpngRoute
   '/og/mods/{$slug}.png': typeof OgModsChar123slugChar125DotpngRoute
   '/og/themes/{$palette}.png': typeof OgThemesChar123paletteChar125DotpngRoute
-  '/theme-previews/$themeId/desktop.png': typeof ThemePreviewsThemeIdDesktopDotpngRoute
-  '/admin/mod-previews/$versionId/desktop.png': typeof AdminModPreviewsVersionIdDesktopDotpngRoute
-  '/admin/theme-previews/$themeId/desktop.png': typeof AdminThemePreviewsThemeIdDesktopDotpngRoute
-  '/mods/unreviewed/$owner/$pluginName': typeof ModsUnreviewedOwnerPluginNameRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -456,10 +378,8 @@ export interface FileRouteTypes {
     | '/themes'
     | '/.well-known/security.txt'
     | '/admin/review'
-    | '/alternatives/$tool'
     | '/api/health'
     | '/c/$slug'
-    | '/compare/$pair'
     | '/guide/are-claude-code-mods-safe'
     | '/guide/claude-code-buddy'
     | '/guide/claude-desktop'
@@ -476,15 +396,9 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/badge/c/{$slug}.svg'
     | '/badge/mods/{$slug}.svg'
-    | '/config-previews/$versionId/desktop.png'
-    | '/mod-previews/$versionId/desktop.png'
     | '/og/c/{$slug}.png'
     | '/og/mods/{$slug}.png'
     | '/og/themes/{$palette}.png'
-    | '/theme-previews/$themeId/desktop.png'
-    | '/admin/mod-previews/$versionId/desktop.png'
-    | '/admin/theme-previews/$themeId/desktop.png'
-    | '/mods/unreviewed/$owner/$pluginName'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -503,10 +417,8 @@ export interface FileRouteTypes {
     | '/themes'
     | '/.well-known/security.txt'
     | '/admin/review'
-    | '/alternatives/$tool'
     | '/api/health'
     | '/c/$slug'
-    | '/compare/$pair'
     | '/guide/are-claude-code-mods-safe'
     | '/guide/claude-code-buddy'
     | '/guide/claude-desktop'
@@ -523,15 +435,9 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/badge/c/{$slug}.svg'
     | '/badge/mods/{$slug}.svg'
-    | '/config-previews/$versionId/desktop.png'
-    | '/mod-previews/$versionId/desktop.png'
     | '/og/c/{$slug}.png'
     | '/og/mods/{$slug}.png'
     | '/og/themes/{$palette}.png'
-    | '/theme-previews/$themeId/desktop.png'
-    | '/admin/mod-previews/$versionId/desktop.png'
-    | '/admin/theme-previews/$themeId/desktop.png'
-    | '/mods/unreviewed/$owner/$pluginName'
   id:
     | '__root__'
     | '/'
@@ -550,10 +456,8 @@ export interface FileRouteTypes {
     | '/themes'
     | '/.well-known/security.txt'
     | '/admin/review'
-    | '/alternatives/$tool'
     | '/api/health'
     | '/c/$slug'
-    | '/compare/$pair'
     | '/guide_/are-claude-code-mods-safe'
     | '/guide_/claude-code-buddy'
     | '/guide_/claude-desktop'
@@ -570,15 +474,9 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/badge/c/{$slug}.svg'
     | '/badge/mods/{$slug}.svg'
-    | '/config-previews/$versionId/desktop.png'
-    | '/mod-previews/$versionId/desktop.png'
     | '/og/c/{$slug}.png'
     | '/og/mods/{$slug}.png'
     | '/og/themes/{$palette}.png'
-    | '/theme-previews/$themeId/desktop.png'
-    | '/admin/mod-previews/$versionId/desktop.png'
-    | '/admin/theme-previews/$themeId/desktop.png'
-    | '/mods/unreviewed/$owner/$pluginName'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -598,10 +496,8 @@ export interface RootRouteChildren {
   ThemesRoute: typeof ThemesRoute
   DotwellKnownSecurityDottxtRoute: typeof DotwellKnownSecurityDottxtRoute
   AdminReviewRoute: typeof AdminReviewRoute
-  AlternativesToolRoute: typeof AlternativesToolRoute
   ApiHealthRoute: typeof ApiHealthRoute
   CSlugRoute: typeof CSlugRoute
-  ComparePairRoute: typeof ComparePairRoute
   GuideAreClaudeCodeModsSafeRoute: typeof GuideAreClaudeCodeModsSafeRoute
   GuideClaudeCodeBuddyRoute: typeof GuideClaudeCodeBuddyRoute
   GuideClaudeDesktopRoute: typeof GuideClaudeDesktopRoute
@@ -618,15 +514,9 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   BadgeCChar123slugChar125DotsvgRoute: typeof BadgeCChar123slugChar125DotsvgRoute
   BadgeModsChar123slugChar125DotsvgRoute: typeof BadgeModsChar123slugChar125DotsvgRoute
-  ConfigPreviewsVersionIdDesktopDotpngRoute: typeof ConfigPreviewsVersionIdDesktopDotpngRoute
-  ModPreviewsVersionIdDesktopDotpngRoute: typeof ModPreviewsVersionIdDesktopDotpngRoute
   OgCChar123slugChar125DotpngRoute: typeof OgCChar123slugChar125DotpngRoute
   OgModsChar123slugChar125DotpngRoute: typeof OgModsChar123slugChar125DotpngRoute
   OgThemesChar123paletteChar125DotpngRoute: typeof OgThemesChar123paletteChar125DotpngRoute
-  ThemePreviewsThemeIdDesktopDotpngRoute: typeof ThemePreviewsThemeIdDesktopDotpngRoute
-  AdminModPreviewsVersionIdDesktopDotpngRoute: typeof AdminModPreviewsVersionIdDesktopDotpngRoute
-  AdminThemePreviewsThemeIdDesktopDotpngRoute: typeof AdminThemePreviewsThemeIdDesktopDotpngRoute
-  ModsUnreviewedOwnerPluginNameRoute: typeof ModsUnreviewedOwnerPluginNameRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -750,13 +640,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminReviewRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/alternatives/$tool': {
-      id: '/alternatives/$tool'
-      path: '/alternatives/$tool'
-      fullPath: '/alternatives/$tool'
-      preLoaderRoute: typeof AlternativesToolRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/health': {
       id: '/api/health'
       path: '/api/health'
@@ -769,13 +652,6 @@ declare module '@tanstack/react-router' {
       path: '/c/$slug'
       fullPath: '/c/$slug'
       preLoaderRoute: typeof CSlugRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/compare/$pair': {
-      id: '/compare/$pair'
-      path: '/compare/$pair'
-      fullPath: '/compare/$pair'
-      preLoaderRoute: typeof ComparePairRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/guide_/are-claude-code-mods-safe': {
@@ -883,20 +759,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BadgeModsChar123slugChar125DotsvgRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/config-previews/$versionId/desktop.png': {
-      id: '/config-previews/$versionId/desktop.png'
-      path: '/config-previews/$versionId/desktop.png'
-      fullPath: '/config-previews/$versionId/desktop.png'
-      preLoaderRoute: typeof ConfigPreviewsVersionIdDesktopDotpngRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/mod-previews/$versionId/desktop.png': {
-      id: '/mod-previews/$versionId/desktop.png'
-      path: '/mod-previews/$versionId/desktop.png'
-      fullPath: '/mod-previews/$versionId/desktop.png'
-      preLoaderRoute: typeof ModPreviewsVersionIdDesktopDotpngRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/og/c/{$slug}.png': {
       id: '/og/c/{$slug}.png'
       path: '/og/c/{$slug}.png'
@@ -916,34 +778,6 @@ declare module '@tanstack/react-router' {
       path: '/og/themes/{$palette}.png'
       fullPath: '/og/themes/{$palette}.png'
       preLoaderRoute: typeof OgThemesChar123paletteChar125DotpngRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/theme-previews/$themeId/desktop.png': {
-      id: '/theme-previews/$themeId/desktop.png'
-      path: '/theme-previews/$themeId/desktop.png'
-      fullPath: '/theme-previews/$themeId/desktop.png'
-      preLoaderRoute: typeof ThemePreviewsThemeIdDesktopDotpngRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/admin/mod-previews/$versionId/desktop.png': {
-      id: '/admin/mod-previews/$versionId/desktop.png'
-      path: '/admin/mod-previews/$versionId/desktop.png'
-      fullPath: '/admin/mod-previews/$versionId/desktop.png'
-      preLoaderRoute: typeof AdminModPreviewsVersionIdDesktopDotpngRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/admin/theme-previews/$themeId/desktop.png': {
-      id: '/admin/theme-previews/$themeId/desktop.png'
-      path: '/admin/theme-previews/$themeId/desktop.png'
-      fullPath: '/admin/theme-previews/$themeId/desktop.png'
-      preLoaderRoute: typeof AdminThemePreviewsThemeIdDesktopDotpngRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/mods/unreviewed/$owner/$pluginName': {
-      id: '/mods/unreviewed/$owner/$pluginName'
-      path: '/mods/unreviewed/$owner/$pluginName'
-      fullPath: '/mods/unreviewed/$owner/$pluginName'
-      preLoaderRoute: typeof ModsUnreviewedOwnerPluginNameRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -966,10 +800,8 @@ const rootRouteChildren: RootRouteChildren = {
   ThemesRoute: ThemesRoute,
   DotwellKnownSecurityDottxtRoute: DotwellKnownSecurityDottxtRoute,
   AdminReviewRoute: AdminReviewRoute,
-  AlternativesToolRoute: AlternativesToolRoute,
   ApiHealthRoute: ApiHealthRoute,
   CSlugRoute: CSlugRoute,
-  ComparePairRoute: ComparePairRoute,
   GuideAreClaudeCodeModsSafeRoute: GuideAreClaudeCodeModsSafeRoute,
   GuideClaudeCodeBuddyRoute: GuideClaudeCodeBuddyRoute,
   GuideClaudeDesktopRoute: GuideClaudeDesktopRoute,
@@ -987,21 +819,10 @@ const rootRouteChildren: RootRouteChildren = {
   BadgeCChar123slugChar125DotsvgRoute: BadgeCChar123slugChar125DotsvgRoute,
   BadgeModsChar123slugChar125DotsvgRoute:
     BadgeModsChar123slugChar125DotsvgRoute,
-  ConfigPreviewsVersionIdDesktopDotpngRoute:
-    ConfigPreviewsVersionIdDesktopDotpngRoute,
-  ModPreviewsVersionIdDesktopDotpngRoute:
-    ModPreviewsVersionIdDesktopDotpngRoute,
   OgCChar123slugChar125DotpngRoute: OgCChar123slugChar125DotpngRoute,
   OgModsChar123slugChar125DotpngRoute: OgModsChar123slugChar125DotpngRoute,
   OgThemesChar123paletteChar125DotpngRoute:
     OgThemesChar123paletteChar125DotpngRoute,
-  ThemePreviewsThemeIdDesktopDotpngRoute:
-    ThemePreviewsThemeIdDesktopDotpngRoute,
-  AdminModPreviewsVersionIdDesktopDotpngRoute:
-    AdminModPreviewsVersionIdDesktopDotpngRoute,
-  AdminThemePreviewsThemeIdDesktopDotpngRoute:
-    AdminThemePreviewsThemeIdDesktopDotpngRoute,
-  ModsUnreviewedOwnerPluginNameRoute: ModsUnreviewedOwnerPluginNameRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

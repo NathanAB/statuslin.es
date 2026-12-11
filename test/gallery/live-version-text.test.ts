@@ -16,26 +16,26 @@ const PENDING = { title: 'Pending title', description: 'Pending description', in
 
 async function publish(slug: string, text: typeof LIVE): Promise<string> {
   const [config] = await db
-    .insert(schema.configs)
-    .values({ slug, authorId: 'u1', status: 'published' })
+    .insert(schema.listings)
+    .values({ kind: 'status_line', slug, authorId: 'u1', status: 'published' })
     .returning()
   if (!config) throw new Error('config seed failed')
   const [version] = await db
-    .insert(schema.configVersions)
+    .insert(schema.listingVersions)
     .values({
-      configId: config.id,
+      listingId: config.id,
+      kind: 'status_line',
       versionNumber: 1,
       ...text,
       source: 'echo live',
       contentSha256: `sha-${slug}-live`,
-      status: 'approved',
     })
     .returning()
   if (!version) throw new Error('version seed failed')
   await db
-    .update(schema.configs)
+    .update(schema.listings)
     .set({ currentVersionId: version.id })
-    .where(eq(schema.configs.id, config.id))
+    .where(eq(schema.listings.id, config.id))
   return config.id
 }
 
@@ -51,13 +51,13 @@ beforeAll(async () => {
     updatedAt: new Date(),
   })
   const configId = await publish('updated', LIVE)
-  await db.insert(schema.configVersions).values({
-    configId,
+  await db.insert(schema.listingVersions).values({
+    listingId: configId,
+    kind: 'status_line',
     versionNumber: 2,
     ...PENDING,
     source: 'console.log("pending")',
     contentSha256: 'sha-updated-pending',
-    status: 'pending',
   })
   await publish('neighbour', { title: 'Neighbour', description: '', interpreter: 'bash' })
 })

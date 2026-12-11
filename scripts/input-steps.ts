@@ -1,8 +1,8 @@
-import type { PgDatabase } from 'drizzle-orm/pg-core'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { isPooledUrl } from '@/db/is-pooled'
 import * as schema from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { requireEnv } from '@/lib/env'
 import type { ModReadmeSource } from '@/mods/content-generation'
 import {
@@ -34,8 +34,7 @@ import { fetchModReadme } from './generate-content'
  * the steps and render again. Needs DATABASE_URL; GITHUB_TOKEN raises GitHub's rate limit.
  */
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
+type Db = AppDb
 
 const USAGE = `Usage:
   bun run input-steps:mods --prepare [slug]

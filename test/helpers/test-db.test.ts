@@ -29,7 +29,7 @@ describe('migratedPGlite', () => {
 
   it('has every table and migration the committed migrations create', async () => {
     const tables = await column(freshlyMigrated, TABLES)
-    expect(tables).toContain('public.configs')
+    expect(tables).toContain('public.listings')
     expect(await column(fromSnapshot, TABLES)).toEqual(tables)
     expect(await column(fromSnapshot, APPLIED_MIGRATIONS)).toEqual(
       await column(freshlyMigrated, APPLIED_MIGRATIONS),

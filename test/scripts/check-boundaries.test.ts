@@ -71,9 +71,15 @@ describe('check:boundaries', () => {
         'src/mods/card.ts':
           "import { rank } from '@/gallery/ranking'\nexport const modCard = rank\n",
         'src/gallery/ranking.ts': 'export const rank = 1\n',
-        'src/mods/install.ts':
-          "import { copied } from '@/adopt/copy'\nexport const install = copied\n",
+        // src/mods may import the gallery and src/adopt/copy.ts, but no other src/adopt module.
+        'src/mods/install.ts': [
+          "import { copied } from '@/adopt/copy'",
+          "import { run } from '@/adopt/install'",
+          'export const install = [copied, run]',
+          '',
+        ].join('\n'),
         'src/adopt/copy.ts': 'export const copied = 1\n',
+        'src/adopt/install.ts': 'export const run = 1\n',
         // src/review may import the mod publish, query and GitHub code, and nothing else in src/mods.
         'src/review/kinds/mod.ts': [
           "import { guards } from '@/mods/publish'",
@@ -102,7 +108,11 @@ describe('check:boundaries', () => {
             from: 'src/gallery/listing.ts',
             to: 'src/mods/card.ts',
           },
-          { rule: 'mods-no-cross-feature', from: 'src/mods/install.ts', to: 'src/adopt/copy.ts' },
+          {
+            rule: 'mods-no-cross-feature',
+            from: 'src/mods/install.ts',
+            to: 'src/adopt/install.ts',
+          },
           {
             rule: 'review-no-cross-feature',
             from: 'src/review/kinds/mod.ts',

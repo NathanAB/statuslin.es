@@ -37,40 +37,39 @@ async function seedPublished(opts: {
   slug: string
   title: string
   sha: string
-  upvoteCount?: number
   copyCount?: number
   allTags?: string[]
 }) {
   const cfgRows = await db
-    .insert(schema.configs)
+    .insert(schema.listings)
     .values({
+      kind: 'status_line',
       slug: opts.slug,
       authorId: 'u1',
       status: 'published',
-      upvoteCount: opts.upvoteCount ?? 0,
       copyCount: opts.copyCount ?? 0,
       ...(opts.allTags !== undefined ? { allTags: opts.allTags } : {}),
     })
     .returning()
   const cfg = cfgRows[0]!
   const verRows = await db
-    .insert(schema.configVersions)
+    .insert(schema.listingVersions)
     .values({
-      configId: cfg.id,
+      listingId: cfg.id,
+      kind: 'status_line',
       versionNumber: 1,
       title: opts.title,
       description: 'desc',
       source: '#!/usr/bin/env bash\necho hi',
       interpreter: 'bash',
       contentSha256: opts.sha,
-      status: 'approved',
     })
     .returning()
   const ver = verRows[0]!
   await db
-    .update(schema.configs)
+    .update(schema.listings)
     .set({ currentVersionId: ver.id })
-    .where(eq(schema.configs.id, cfg.id))
+    .where(eq(schema.listings.id, cfg.id))
   await storePreviews(db, opts.sha, [
     {
       scenarioKey: 'clean-main',
@@ -88,22 +87,21 @@ async function seedPublished(opts: {
 
 describe('getRelatedConfigs', () => {
   it('returns other published configs by lifetime copies, excluding the viewed slug', async () => {
-    await seedPublished({ slug: 'viewed', title: 'Viewed', sha: 'a'.repeat(64), upvoteCount: 99 })
+    await seedPublished({ slug: 'viewed', title: 'Viewed', sha: 'a'.repeat(64) })
     await seedPublished({
       slug: 'popular',
       title: 'Popular',
       sha: 'b'.repeat(64),
-      upvoteCount: 1,
       copyCount: 5,
     })
     await seedPublished({
       slug: 'quiet',
       title: 'Quiet',
       sha: 'c'.repeat(64),
-      upvoteCount: 9,
       copyCount: 1,
     })
-    await db.insert(schema.configs).values({
+    await db.insert(schema.listings).values({
+      kind: 'status_line',
       slug: 'draft-one',
       authorId: 'u1',
       status: 'draft',
@@ -157,7 +155,7 @@ describe('getRelatedConfigs', () => {
 
   it('caps results at the limit', async () => {
     // 3 published configs exist beyond 'viewed' after this insert
-    await seedPublished({ slug: 'third', title: 'Third', sha: 'd'.repeat(64), upvoteCount: 2 })
+    await seedPublished({ slug: 'third', title: 'Third', sha: 'd'.repeat(64) })
     const related = await getRelatedConfigs(db, 'viewed', 2)
     expect(related).toHaveLength(2)
     expect(RELATED_LIMIT).toBe(6)

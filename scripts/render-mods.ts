@@ -1,12 +1,14 @@
 import { parseArgs } from 'node:util'
-import { and, eq, gt, inArray, ne, notExists, or, sql } from 'drizzle-orm'
-import { alias, type PgDatabase } from 'drizzle-orm/pg-core'
+import { and, eq, gt, inArray, isNotNull, ne, notExists, or, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { isPooledUrl } from '@/db/is-pooled'
 import * as schema from '@/db/schema'
+import type { AppDb } from '@/db/types'
 import { requireEnv } from '@/lib/env'
 import { forEachConcurrently } from '@/lib/for-each-concurrently'
+import { createMemoryPreviewStore, type PreviewImageStore, r2PreviewStoreFromEnv } from '@/lib/r2'
 import { type InputStep, inputStepsSchema, terminalSetupSchema } from '@/mods/curation'
 import { type Surface, setsTheme } from '@/mods/footprint'
 import type { FetchPlugin } from '@/mods/import'
@@ -82,14 +84,12 @@ import {
  * rendered or drew nothing and every theme rendered, 1 when any failed.
  */
 
-// biome-ignore lint/suspicious/noExplicitAny: db type varies by driver (postgres-js/pglite); query surface identical.
-type Db = PgDatabase<any, typeof import('@/db/schema')>
-
 export interface RenderModsDeps {
-  db: Db
+  db: AppDb
   recorder: ModRecorder
   desktopRecorder: DesktopRecorder
   fetchPlugin: FetchPlugin
+  imageStore?: PreviewImageStore
   log: (line: string) => void
 }
 
@@ -124,68 +124,75 @@ interface Target {
   submitted: boolean
 }
 
-async function targets(db: Db, slug: string | undefined): Promise<Target[]> {
-  const newer = alias(schema.modVersions, 'newer')
+async function targets(db: AppDb, slug: string | undefined): Promise<Target[]> {
+  const newer = alias(schema.listingVersions, 'newer')
   const rows = await db
     .select({
-      slug: schema.mods.slug,
-      status: schema.mods.status,
-      pluginName: schema.mods.pluginName,
-      versionId: schema.modVersions.id,
-      versionNumber: schema.modVersions.versionNumber,
-      currentVersionId: schema.mods.currentVersionId,
-      repoUrl: schema.modVersions.repoUrl,
-      path: schema.modVersions.path,
-      commitSha: schema.modVersions.commitSha,
-      inputSteps: schema.modVersions.inputSteps,
-      terminal: schema.modVersions.terminal,
-      footprint: schema.modVersions.footprint,
+      slug: schema.listings.slug,
+      status: schema.listings.status,
+      pluginName: schema.listings.pluginName,
+      versionId: schema.listingVersions.id,
+      versionNumber: schema.listingVersions.versionNumber,
+      currentVersionId: schema.listings.currentVersionId,
+      repoUrl: schema.listingVersions.repoUrl,
+      path: schema.listingVersions.path,
+      commitSha: schema.listingVersions.commitSha,
+      inputSteps: schema.listingVersions.inputSteps,
+      terminal: schema.listingVersions.terminal,
+      footprint: schema.listingVersions.footprint,
       submitted: sql<boolean>`exists (${db
         .select({ id: schema.submissions.id })
         .from(schema.submissions)
         .where(
           and(
-            eq(schema.submissions.modVersionId, schema.modVersions.id),
+            eq(schema.submissions.id, schema.listingVersions.id),
             eq(schema.submissions.status, 'pending'),
           ),
         )})`,
     })
-    .from(schema.mods)
-    .innerJoin(schema.modVersions, eq(schema.modVersions.modId, schema.mods.id))
+    .from(schema.listings)
+    .innerJoin(schema.listingVersions, eq(schema.listingVersions.listingId, schema.listings.id))
     .where(
       and(
-        ne(schema.mods.status, 'removed'),
-        slug === undefined ? undefined : eq(schema.mods.slug, slug),
-        // A submitted version that was rejected or replaced will never be approved.
+        eq(schema.listings.kind, 'mod'),
+        ne(schema.listings.status, 'removed'),
+        slug === undefined ? undefined : eq(schema.listings.slug, slug),
         notExists(
           db
             .select({ id: schema.submissions.id })
             .from(schema.submissions)
             .where(
               and(
-                eq(schema.submissions.modVersionId, schema.modVersions.id),
+                eq(schema.submissions.id, schema.listingVersions.id),
                 inArray(schema.submissions.status, ['rejected', 'superseded']),
               ),
             ),
         ),
         or(
-          eq(schema.modVersions.id, schema.mods.currentVersionId),
+          eq(schema.listingVersions.id, schema.listings.currentVersionId),
           notExists(
             db
               .select({ id: newer.id })
               .from(newer)
               .where(
                 and(
-                  eq(newer.modId, schema.mods.id),
-                  gt(newer.versionNumber, schema.modVersions.versionNumber),
+                  eq(newer.listingId, schema.listings.id),
+                  gt(newer.versionNumber, schema.listingVersions.versionNumber),
                 ),
               ),
           ),
         ),
       ),
     )
-    .orderBy(schema.mods.slug, schema.modVersions.versionNumber)
-  return rows
+    .orderBy(schema.listings.slug, schema.listingVersions.versionNumber)
+  return rows.map((row) => ({
+    ...row,
+    pluginName: row.pluginName ?? row.slug,
+    repoUrl: row.repoUrl ?? '',
+    path: row.path ?? '',
+    commitSha: row.commitSha ?? '',
+    footprint: row.footprint ?? { events: [], calls: [] },
+  }))
 }
 
 /** The slug alone for the current version; a newer one is named by its number. */
@@ -248,39 +255,67 @@ interface Baselines {
 }
 
 async function storePreview(
-  db: Db,
+  db: AppDb,
   versionId: string,
   segments: AnsiSegment[],
   claudeCodeVersion: string,
 ) {
   const preview = { segments, claudeCodeVersion }
   await db
-    .insert(schema.modPreviews)
-    .values({ modVersionId: versionId, scenarioKey: MOD_SCENARIO_KEY, ...preview })
+    .insert(schema.listingPreviews)
+    .values({
+      listingVersionId: versionId,
+      surface: 'terminal',
+      scenarioKey: MOD_SCENARIO_KEY,
+      ...preview,
+    })
     .onConflictDoUpdate({
-      target: [schema.modPreviews.modVersionId, schema.modPreviews.scenarioKey],
+      target: [
+        schema.listingPreviews.listingVersionId,
+        schema.listingPreviews.surface,
+        schema.listingPreviews.scenarioKey,
+      ],
+      targetWhere: isNotNull(schema.listingPreviews.listingVersionId),
       set: { ...preview, createdAt: sql`now()` },
     })
 }
 
-async function storeDesktopPreview(db: Db, versionId: string, recording: DesktopRecording) {
+async function storeDesktopPreview(
+  db: AppDb,
+  versionId: string,
+  recording: DesktopRecording,
+  imageStore: PreviewImageStore,
+) {
   const shot = recording.kind === 'shot' ? recording : null
+  const [imageKey, cardImageKey] = shot
+    ? await Promise.all([imageStore.putPng(shot.png), imageStore.putPng(shot.card.png)])
+    : [null, null]
   const preview = {
-    kind: recording.kind,
-    png: shot?.png ?? null,
+    desktopKind: recording.kind,
+    imageKey,
     width: shot?.width ?? null,
     height: shot?.height ?? null,
-    cardPng: shot?.card.png ?? null,
+    cardImageKey,
     cardWidth: shot?.card.width ?? null,
     cardHeight: shot?.card.height ?? null,
     desktopVersion: recording.desktopVersion,
     engineVersion: recording.engineVersion,
   }
   await db
-    .insert(schema.modDesktopPreviews)
-    .values({ modVersionId: versionId, scenarioKey: MOD_SCENARIO_KEY, ...preview })
+    .insert(schema.listingPreviews)
+    .values({
+      listingVersionId: versionId,
+      surface: 'desktop',
+      scenarioKey: MOD_SCENARIO_KEY,
+      ...preview,
+    })
     .onConflictDoUpdate({
-      target: [schema.modDesktopPreviews.modVersionId, schema.modDesktopPreviews.scenarioKey],
+      target: [
+        schema.listingPreviews.listingVersionId,
+        schema.listingPreviews.surface,
+        schema.listingPreviews.scenarioKey,
+      ],
+      targetWhere: isNotNull(schema.listingPreviews.listingVersionId),
       set: { ...preview, createdAt: sql`now()` },
     })
 }
@@ -295,15 +330,14 @@ interface TerminalResult {
   claudeCodeVersion: string
 }
 
-/** Where a version's results go. */
 interface Results {
   terminal(result: TerminalResult): Promise<void>
   desktop(recording: DesktopRecording): Promise<void>
 }
 
-const storeResults = (db: Db, versionId: string): Results => ({
+const storeResults = (db: AppDb, versionId: string, imageStore: PreviewImageStore): Results => ({
   terminal: (result) => storePreview(db, versionId, result.segments, result.claudeCodeVersion),
-  desktop: (recording) => storeDesktopPreview(db, versionId, recording),
+  desktop: (recording) => storeDesktopPreview(db, versionId, recording, imageStore),
 })
 
 async function renderTerminal(
@@ -375,15 +409,19 @@ async function renderDesktopThemes(
   target: Target,
   mod: ModUnderRender,
   { db, desktopRecorder }: RenderModsDeps,
+  imageStore: PreviewImageStore,
   rerecord: boolean,
 ): Promise<ThemeOutcome[]> {
   const themes = await desktopThemesToRecord(db, target.versionId, { rerecord })
   const outcomes: ThemeOutcome[] = []
   await forEachConcurrently(themes, DESKTOP_THEME_CONCURRENCY, async (theme) => {
-    const outcome = await recordDesktopThemePreview(db, desktopRecorder, mod, theme).then(
-      (): Outcome => ({ kind: 'rendered' }),
-      failure,
-    )
+    const outcome = await recordDesktopThemePreview(
+      db,
+      desktopRecorder,
+      mod,
+      theme,
+      imageStore,
+    ).then((): Outcome => ({ kind: 'rendered' }), failure)
     outcomes.push({ key: theme.key, surface: 'desktop', outcome })
   })
   const byKey = new Map(outcomes.map((theme) => [theme.key, theme]))
@@ -405,7 +443,7 @@ type TargetOutcomes = Record<Surface, Outcome> & {
  * Any signed-in user can submit a plugin of hundreds of themes, and each theme costs sandboxes, so a
  * full run records a pending submission's themes only once the operator names it with `--slug`.
  */
-async function submittedThemesLeft(db: Db, target: Target): Promise<number> {
+async function submittedThemesLeft(db: AppDb, target: Target): Promise<number> {
   const options = { rerecord: false }
   const [terminal, desktop] = await Promise.all([
     themesToRecord(db, target.versionId, options),
@@ -421,6 +459,7 @@ async function submittedThemesLeft(db: Db, target: Target): Promise<number> {
 async function renderTarget(
   target: Target,
   deps: RenderModsDeps,
+  imageStore: PreviewImageStore,
   baselines: Baselines,
   results: Results,
   rerecordThemes: boolean,
@@ -442,7 +481,7 @@ async function renderTarget(
     renderTerminal(request, setup, deps, baselines.mod, results).catch(failure),
     renderDesktop(request, target.footprint, deps, results).catch(failure),
     askedFor ? renderThemes(target, request.mod, deps, baselines.noTheme, rerecordThemes) : [],
-    askedFor ? renderDesktopThemes(target, request.mod, deps, rerecordThemes) : [],
+    askedFor ? renderDesktopThemes(target, request.mod, deps, imageStore, rerecordThemes) : [],
     askedFor ? 0 : submittedThemesLeft(deps.db, target),
   ])
   return { terminal, desktop, themes: [...themes, ...desktopThemes], skippedThemes }
@@ -475,12 +514,14 @@ export async function renderMods(
     if (outcome.kind === 'failed') failed++
     log(outcomeLine(what, surface, outcome))
   }
+  const imageStore = deps.imageStore ?? createMemoryPreviewStore()
   await forEachConcurrently(todo, CONCURRENCY, async (target) => {
     const outcomes = await renderTarget(
       target,
       deps,
+      imageStore,
       baselines,
-      storeResults(deps.db, target.versionId),
+      storeResults(deps.db, target.versionId, imageStore),
       options.slug !== undefined,
     )
     for (const surface of ['terminal', 'desktop'] as const) {
@@ -503,13 +544,14 @@ async function main(): Promise<number> {
   const url = requireEnv('DATABASE_URL')
   requireEnv('E2B_API_KEY')
   const client = postgres(url, isPooledUrl(url) ? { prepare: false } : {})
-  const db = drizzle({ client, schema }) as unknown as Db
+  const db = drizzle({ client, schema }) as unknown as AppDb
   try {
     return await renderMods(values, {
       db,
       recorder: e2bModRecorder,
       desktopRecorder: e2bDesktopRecorder(),
       fetchPlugin: createPluginFetcher(),
+      imageStore: r2PreviewStoreFromEnv(),
       log: (line) => console.log(line),
     })
   } finally {

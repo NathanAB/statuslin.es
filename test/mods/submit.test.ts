@@ -31,7 +31,7 @@ beforeAll(async () => {
   }
 })
 beforeEach(async () => {
-  await db.delete(schema.mods)
+  await db.delete(schema.listings)
   await db.delete(schema.submissions)
 })
 afterAll(async () => {
@@ -116,12 +116,12 @@ const submit = (
 ) => submitMod(db, { submittedBy: by, link, ...rest }, d)
 
 async function modBySlug(slug: string) {
-  const [mod] = await db.select().from(schema.mods).where(eq(schema.mods.slug, slug))
+  const [mod] = await db.select().from(schema.listings).where(eq(schema.listings.slug, slug))
   return mod
 }
 
 async function modById(id: string) {
-  const [mod] = await db.select().from(schema.mods).where(eq(schema.mods.id, id))
+  const [mod] = await db.select().from(schema.listings).where(eq(schema.listings.id, id))
   return mod
 }
 
@@ -141,21 +141,21 @@ const THEMES_LISTING = componentsListing(
 const themesOf = (versionId: string | undefined) =>
   db
     .select({
-      kind: schema.modThemes.kind,
-      key: schema.modThemes.key,
-      name: schema.modThemes.name,
-      window: schema.modThemes.window,
-      source: schema.modThemes.source,
+      kind: schema.themes.kind,
+      key: schema.themes.key,
+      name: schema.themes.name,
+      window: schema.themes.window,
+      source: schema.themes.source,
     })
-    .from(schema.modThemes)
-    .where(eq(schema.modThemes.modVersionId, versionId ?? ''))
-    .orderBy(schema.modThemes.key)
+    .from(schema.themes)
+    .where(eq(schema.themes.listingVersionId, versionId ?? ''))
+    .orderBy(schema.themes.key)
 
 async function hooksModulesOf(versionId: string) {
   const [version] = await db
-    .select({ hooksModules: schema.modVersions.hooksModules })
-    .from(schema.modVersions)
-    .where(eq(schema.modVersions.id, versionId))
+    .select({ hooksModules: schema.listingVersions.hooksModules })
+    .from(schema.listingVersions)
+    .where(eq(schema.listingVersions.id, versionId))
   return version?.hooksModules
 }
 
@@ -169,14 +169,13 @@ const PROVISIONAL = /^meter-[0-9a-f]{6}$/
 async function submissionsOf(modId: string) {
   return db
     .select({
-      versionNumber: schema.modVersions.versionNumber,
+      versionNumber: schema.listingVersions.versionNumber,
       status: schema.submissions.status,
-      rejectionEmailStatus: schema.submissions.rejectionEmailStatus,
     })
-    .from(schema.modVersions)
-    .innerJoin(schema.submissions, eq(schema.submissions.modVersionId, schema.modVersions.id))
-    .where(eq(schema.modVersions.modId, modId))
-    .orderBy(schema.modVersions.versionNumber)
+    .from(schema.listingVersions)
+    .innerJoin(schema.submissions, eq(schema.submissions.id, schema.listingVersions.id))
+    .where(eq(schema.listingVersions.listingId, modId))
+    .orderBy(schema.listingVersions.versionNumber)
 }
 
 describe('submitMod', () => {
@@ -201,8 +200,8 @@ describe('submitMod', () => {
     })
     const [version] = await db
       .select()
-      .from(schema.modVersions)
-      .where(eq(schema.modVersions.id, result.versionId))
+      .from(schema.listingVersions)
+      .where(eq(schema.listingVersions.id, result.versionId))
     expect(version).toMatchObject({
       repoUrl: REPO,
       path: 'plugins/meter',
@@ -309,7 +308,7 @@ describe('submitMod', () => {
       status: 400,
       message: expect.stringMatching(/bad hook/),
     })
-    expect(await db.select().from(schema.mods)).toEqual([])
+    expect(await db.select().from(schema.listings)).toEqual([])
   })
 
   it('cuts a long refusal short', async () => {
@@ -332,8 +331,9 @@ describe('submitMod', () => {
     'refuses a second listing of a folder a %s curated mod holds, without downloading it',
     async (status) => {
       const [mod] = await db
-        .insert(schema.mods)
+        .insert(schema.listings)
         .values({
+          kind: 'mod',
           slug: 'curated',
           pluginName: 'meter',
           title: 'Meter',
@@ -341,8 +341,9 @@ describe('submitMod', () => {
           status,
         })
         .returning()
-      await db.insert(schema.modVersions).values({
-        modId: mod!.id,
+      await db.insert(schema.listingVersions).values({
+        listingId: mod!.id,
+        kind: 'mod',
         versionNumber: 1,
         repoUrl: REPO,
         path: 'plugins/meter',
@@ -374,9 +375,9 @@ describe('a new version of your own mod', () => {
     const first = await submit({}, d)
     // Approval names it.
     await db
-      .update(schema.mods)
+      .update(schema.listings)
       .set({ status: 'published', slug: 'meter' })
-      .where(eq(schema.mods.id, first.modId))
+      .where(eq(schema.listings.id, first.modId))
     await db
       .update(schema.submissions)
       .set({ status: 'approved' })
@@ -395,8 +396,8 @@ describe('a new version of your own mod', () => {
       currentVersionId: first.versionId,
     })
     expect(await submissionsOf(first.modId)).toEqual([
-      { versionNumber: 1, status: 'approved', rejectionEmailStatus: null },
-      { versionNumber: 2, status: 'pending', rejectionEmailStatus: null },
+      { versionNumber: 1, status: 'approved' },
+      { versionNumber: 2, status: 'pending' },
     ])
   })
 
@@ -464,11 +465,11 @@ describe('a new version of your own mod', () => {
     expect((await modBySlug('meter'))?.title).toBe('meter')
   })
 
-  it('takes a fix to a rejected draft, with a new title, and withdraws the unsent rejection email', async () => {
+  it('takes a fix to a rejected draft, with a new title', async () => {
     const first = await submit()
     await db
       .update(schema.submissions)
-      .set({ status: 'rejected', rejectionReason: 'No', rejectionEmailStatus: 'failed' })
+      .set({ status: 'rejected', rejectionReason: 'No' })
       .where(eq(schema.submissions.id, first.versionId))
 
     const fix = await submit({ slug: first.slug, title: 'Meter, fixed' }, deps({ head: sha('b') }))
@@ -476,8 +477,8 @@ describe('a new version of your own mod', () => {
     expect(fix.isUpdate).toBe(false)
     expect((await modById(first.modId))?.title).toBe('Meter, fixed')
     expect(await submissionsOf(first.modId)).toEqual([
-      { versionNumber: 1, status: 'rejected', rejectionEmailStatus: 'superseded' },
-      { versionNumber: 2, status: 'pending', rejectionEmailStatus: null },
+      { versionNumber: 1, status: 'rejected' },
+      { versionNumber: 2, status: 'pending' },
     ])
   })
 
@@ -524,8 +525,9 @@ describe('a new version of your own mod', () => {
 
   it('refuses a curated mod, which has no submitter', async () => {
     const [mod] = await db
-      .insert(schema.mods)
+      .insert(schema.listings)
       .values({
+        kind: 'mod',
         slug: 'curated',
         pluginName: 'meter',
         title: 'C',
@@ -534,9 +536,10 @@ describe('a new version of your own mod', () => {
       })
       .returning()
     const [version] = await db
-      .insert(schema.modVersions)
+      .insert(schema.listingVersions)
       .values({
-        modId: mod!.id,
+        listingId: mod!.id,
+        kind: 'mod',
         versionNumber: 1,
         repoUrl: REPO,
         path: 'plugins/meter',
@@ -546,9 +549,9 @@ describe('a new version of your own mod', () => {
       })
       .returning()
     await db
-      .update(schema.mods)
+      .update(schema.listings)
       .set({ currentVersionId: version!.id })
-      .where(eq(schema.mods.id, mod!.id))
+      .where(eq(schema.listings.id, mod!.id))
 
     await expect(submit({ slug: 'curated' }, deps({ head: sha('b') }))).rejects.toMatchObject({
       status: 404,
