@@ -65,14 +65,16 @@ describe('sitemapResponse', () => {
     expect(xml).not.toContain('?page=')
   })
 
-  it('emits a config url with a date-only lastmod from updatedAt', async () => {
+  // Individual /c/* pages are noindex (searchers land on /status-lines/*), so the sitemap leaves
+  // them out while still using their dates for the homepage lastmod.
+  it('leaves individual /c/* pages out of the sitemap', async () => {
     const config = {
       slug: 'my-line',
       updatedAt: new Date('2026-04-05T06:07:08Z'),
     }
     const xml = await sitemapResponse(BASE, [config], []).text()
-    expect(xml).toContain(`<loc>${BASE}/c/my-line</loc>`)
-    expect(entryFor(xml, `${BASE}/c/my-line`)).toContain('<lastmod>2026-04-05</lastmod>')
+    expect(xml).not.toContain(`/c/my-line`)
+    expect(entryFor(xml, BASE)).toContain('<lastmod>2026-04-05</lastmod>')
   })
 
   it('dates the homepage from the newest config, and the guide from its edit date', async () => {
@@ -93,15 +95,17 @@ describe('sitemapResponse', () => {
     const date = new Date('2026-01-02T00:00:00Z')
     const xml = await sitemapResponse(
       BASE,
+      [],
+      [],
+      [],
       [
         { slug: 'a&b', updatedAt: date },
         { slug: 'a<b>c', updatedAt: date },
       ],
-      [],
     ).text()
-    expect(xml).toContain(`<loc>${BASE}/c/a&amp;b</loc>`)
-    expect(xml).not.toContain('/c/a&b<')
-    expect(xml).toContain(`<loc>${BASE}/c/a&lt;b&gt;c</loc>`)
+    expect(xml).toContain(`<loc>${BASE}/mods/a&amp;b</loc>`)
+    expect(xml).not.toContain('/mods/a&b<')
+    expect(xml).toContain(`<loc>${BASE}/mods/a&lt;b&gt;c</loc>`)
   })
 
   it('lists each listing page passed in, dated when it has a date', async () => {

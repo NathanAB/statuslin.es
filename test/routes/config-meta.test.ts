@@ -22,6 +22,7 @@ function meta(detail: Record<string, unknown>) {
   return {
     description: head.meta.find((m) => m.name === 'description')?.content,
     og: head.meta.find((m) => m.property === 'og:description')?.content,
+    robots: head.meta.find((m) => m.name === 'robots')?.content,
   }
 }
 
@@ -33,10 +34,17 @@ describe('/c/$slug head', () => {
     expect(meta({ ...DETAIL, generatedContent: { summary } })).toEqual({
       description: expected,
       og: expected,
+      robots: 'noindex, follow',
     })
   })
 
   it('falls back to the author’s description before the page has a summary', () => {
     expect(meta(DETAIL).description).toBe(configMetaDescription(DETAIL.description))
+  })
+
+  // Individual /c/* pages earned almost no search clicks while triggering Google's
+  // "Crawled - currently not indexed" rejections; searchers land on /status-lines/* instead.
+  it('marks /c/$slug noindex, follow while keeping the page reachable', () => {
+    expect(meta(DETAIL).robots).toBe('noindex, follow')
   })
 })

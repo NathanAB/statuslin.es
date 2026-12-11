@@ -101,9 +101,6 @@ function buildSitemapXml(
       f.latest ? f.latest.toISOString().slice(0, 10) : undefined,
     ),
   )
-  const configEntries = configs.map((c) =>
-    urlEntry(`${base}/c/${c.slug}`, c.updatedAt.toISOString().slice(0, 10)),
-  )
   const modsUpdatedAt = newest(mods)
   const modEntries =
     modsUpdatedAt === null
@@ -114,7 +111,8 @@ function buildSitemapXml(
             urlEntry(`${base}${modPath(m.slug)}`, m.updatedAt.toISOString().slice(0, 10)),
           ),
         ]
-  const body = [...staticEntries, ...facetEntries, ...configEntries, ...modEntries].join('\n')
+  // Individual /c/* status line pages are noindex, so configs only date the homepage lastmod.
+  const body = [...staticEntries, ...facetEntries, ...modEntries].join('\n')
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`
 }
 

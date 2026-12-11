@@ -63,6 +63,9 @@ export const Route = createFileRoute('/c/$slug')({
             detail && searchDescription(detail.description, detail.generatedContent),
           ),
         },
+        // Individual status line pages share a tight template and generated copy; searchers land
+        // on /status-lines/* and the home gallery instead.
+        ...(detail ? [{ name: 'robots', content: 'noindex, follow' } as const] : []),
         ...(detail
           ? configSocialMeta({
               slug: detail.slug,
