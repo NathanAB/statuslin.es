@@ -228,6 +228,7 @@ export interface PublishedModListing {
   updatedAt: Date
   generatedContent: ModPageCopy | null
   themeOnly: boolean
+  desktopThemes: number
   hasThemeCards: boolean
 }
 
@@ -248,6 +249,7 @@ export async function getPublishedModListings(db: AppDb): Promise<PublishedModLi
         ),
       generatedContent: listingVersions.generatedContent,
       themeOnly: versionIsThemeOnly,
+      desktopThemes: versionThemeCount('desktop'),
       hasThemeCards: versionHasThemeCards,
     })
     .from(listings)

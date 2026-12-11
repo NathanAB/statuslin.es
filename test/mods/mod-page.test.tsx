@@ -283,11 +283,17 @@ describe('mod page head', () => {
   })
 
   // A theme plugin's page repeats what /themes and its palette pages show, so it stays out of
-  // Google's index while crawlers follow its links.
-  it('keeps a theme plugin out of the index, and a reviewed mod in it', () => {
+  // Google's index while crawlers follow its links. Desktop theme mods set themes via hooks
+  // (themeOnly is false), so they are kept out of the index too.
+  it('keeps a theme plugin and a Desktop theme mod out of the index, and a reviewed mod in it', () => {
     const themePlugin = { ...MOD, themeOnly: true, themeCounts: { desktop: 0, terminal: 2 } }
+    const desktopThemeMod = { ...MOD, themeOnly: false, themeCounts: { desktop: 1, terminal: 0 } }
 
     expect(head(themePlugin).meta).toContainEqual({ name: 'robots', content: 'noindex, follow' })
+    expect(head(desktopThemeMod).meta).toContainEqual({
+      name: 'robots',
+      content: 'noindex, follow',
+    })
     expect(head(MOD).meta.filter((m) => m.name === 'robots')).toEqual([])
   })
 })

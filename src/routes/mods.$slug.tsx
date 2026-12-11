@@ -16,7 +16,7 @@ import { ModHeader } from '@/mods/mod-header'
 import { modInstallFacts } from '@/mods/mod-install-facts'
 import { ModPreview } from '@/mods/mod-preview'
 import { ModRelated } from '@/mods/mod-related'
-import { modMetaDescription, modPageTitle } from '@/mods/page-meta'
+import { isThemePluginPage, modMetaDescription, modPageTitle } from '@/mods/page-meta'
 import { useRecordModCopy } from '@/mods/use-record-mod-copy'
 import { modSocialMeta } from '@/og/meta'
 import { PluginThemes } from '@/themes/plugin-themes'
@@ -52,8 +52,11 @@ export const Route = createFileRoute('/mods/$slug')({
             themeCounts: mod.themeCounts,
           }),
         },
-        // Theme plugin pages share most of their text; searches land on /themes and its palettes.
-        ...(mod.themeOnly ? [{ name: 'robots', content: 'noindex, follow' } as const] : []),
+        // Theme plugin pages (terminal or Desktop) share most of their text; searches land on
+        // /themes and its palettes.
+        ...(isThemePluginPage({ themeOnly: mod.themeOnly, themeCounts: mod.themeCounts })
+          ? [{ name: 'robots', content: 'noindex, follow' } as const]
+          : []),
         ...modSocialMeta(loaderData.origin, mod),
       ],
       links: [canonicalLink(modPath(mod.slug))],

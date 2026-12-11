@@ -8,6 +8,7 @@ import {
 import { palettePath, THEMES_PATH } from '@/lib/site'
 import { newestDate, type SitemapPage } from '@/lib/sitemap'
 import { getPalettePages } from '@/themes/queries'
+import { isThemePluginPage } from './page-meta'
 import { getPublishedModListings, type PublishedModListing } from './queries'
 
 async function publishedListings(): Promise<{
@@ -25,10 +26,17 @@ function themesPages(all: PublishedModListing[]): SitemapPage[] {
 }
 
 // createServerOnlyFn keeps `db` out of the client bundle, as for the gallery's sitemap.
-// Theme plugins' pages are noindex, so they are left out (ADR 0012).
+// Theme plugin pages (terminal or Desktop) are noindex, so they are left out (ADR 0012).
 export const sitemapWithModsForRoute = createServerOnlyFn(async (): Promise<Response> => {
   const [{ all, mods }, palettes] = await Promise.all([publishedListings(), getPalettePages(db)])
-  return sitemapResponseForRoute(mods, [
+  const indexableMods = mods.filter(
+    (listing) =>
+      !isThemePluginPage({
+        themeOnly: listing.themeOnly,
+        themeCounts: { desktop: listing.desktopThemes, terminal: 0 },
+      }),
+  )
+  return sitemapResponseForRoute(indexableMods, [
     ...themesPages(all),
     ...palettes.map(({ palette, updatedAt }) => ({ path: palettePath(palette.slug), updatedAt })),
   ])

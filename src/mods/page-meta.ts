@@ -72,6 +72,14 @@ function pluginPageKind({
 const pluginPageWords = (facts: PluginPageFacts) => PLUGIN_PAGE_WORDS[pluginPageKind(facts)]
 
 /**
+ * True when a plugin's own page is a theme page (terminal-only pack or Desktop theme mod).
+ * Theme pages repeat /themes and its palette pages, so they stay noindex and out of the sitemap.
+ */
+export function isThemePluginPage(facts: PluginPageFacts): boolean {
+  return pluginPageKind(facts) !== 'mod'
+}
+
+/**
  * With a reviewed headline, the title says what the mod does, not only its name. "mod" follows the
  * name because people search "<name> mod"; a theme plugin's name is followed by "themes" instead.
  * A headline too long to fit whole gives way to the plain title, since a cut one reads as a

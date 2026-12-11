@@ -380,6 +380,13 @@ describe('with a mod that sets a Desktop theme', () => {
     expect(txt.indexOf('### [Night Desktop]')).toBeGreaterThan(txt.indexOf('## Themes'))
     expect(txt.match(/### \[Night Desktop\]/g)).toHaveLength(1)
   })
+
+  // A Desktop theme mod's page is noindex: /themes and the palette pages carry its themes.
+  it('leaves it out of the sitemap', async () => {
+    const xml = await (await discovery.sitemapWithModsForRoute()).text()
+
+    expect(xml).not.toContain('/mods/night-desktop')
+  })
 })
 
 describe('with a published theme that has no preview', () => {
