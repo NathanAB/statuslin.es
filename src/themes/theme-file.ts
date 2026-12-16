@@ -18,8 +18,7 @@ export interface ThemeFileBytes {
 }
 
 export type ThemeFilesResult =
-  | { ok: true; themes: TerminalThemeFile[] }
-  | { ok: false; problems: string[] }
+  { ok: true; themes: TerminalThemeFile[] } | { ok: false; problems: string[] }
 
 const LINE_SPACE = new Set(['\t', '\n', '\r'])
 

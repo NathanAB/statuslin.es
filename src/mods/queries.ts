@@ -51,8 +51,7 @@ export const desktopPreviewJoin = and(
 )
 
 export type DesktopPreview =
-  | { kind: 'shot'; shot: DesktopShotImage; card: DesktopShotImage }
-  | { kind: 'nothing' }
+  { kind: 'shot'; shot: DesktopShotImage; card: DesktopShotImage } | { kind: 'nothing' }
 
 export const desktopPreviewColumns = {
   kind: desktopPreviewTable.desktopKind,

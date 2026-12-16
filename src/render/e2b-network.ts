@@ -14,8 +14,7 @@ const NETWORK_DENY_OUT = [
 ]
 
 type NetworkOption =
-  | { allowInternetAccess: false }
-  | { network: { denyOut: string[]; allowOut: string[] } }
+  { allowInternetAccess: false } | { network: { denyOut: string[]; allowOut: string[] } }
 
 /** No hosts means network off. Declared hosts get deny-all egress plus exact allow entries. */
 export function buildNetworkOption(networkHosts: string[]): NetworkOption {

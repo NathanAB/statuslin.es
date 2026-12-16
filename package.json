@@ -85,7 +85,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.7",
+    "@biomejs/biome": "2.6.11",
     "@electric-sql/pglite": "0.6.3",
     "@posthog/rollup-plugin": "1.8.0",
     "@swc/core": "1.16.30",

@@ -11,9 +11,7 @@ import {
 } from './queries'
 
 export type ModDesktopShot =
-  | { kind: 'unpublished' }
-  | { kind: 'no-shot' }
-  | { kind: 'shot'; shot: DesktopShotImage }
+  { kind: 'unpublished' } | { kind: 'no-shot' } | { kind: 'shot'; shot: DesktopShotImage }
 
 export async function getModDesktopShot(db: AppDb, slug: string): Promise<ModDesktopShot> {
   const [row] = await db
