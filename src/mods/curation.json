@@ -1008,7 +1008,8 @@
         "window": "dark",
         "switchSteps": []
       }
-    ]
+    ],
+    "desktopThemesCheckedAt": "db4cea44d56c8a689ba89c653344595ed9cf6632"
   },
   {
     "repoUrl": "https://github.com/nocashflow/claude-cyberpunk-themes",
@@ -1411,12 +1412,19 @@
     "title": "Vague",
     "desktopThemes": [
       {
-        "key": "vague",
-        "name": "Vague",
+        "key": "vague-light",
+        "name": "Vague (Light)",
+        "window": "light",
+        "switchSteps": []
+      },
+      {
+        "key": "vague-dark",
+        "name": "Vague (Dark)",
         "window": "dark",
         "switchSteps": []
       }
-    ]
+    ],
+    "desktopThemesCheckedAt": "63af5b3bd3338c75a9d95a75c336c16b8a9d5a3a"
   },
   {
     "repoUrl": "https://github.com/neverblinks/backdrops",
