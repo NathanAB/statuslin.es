@@ -57,8 +57,7 @@ export interface ShotsToAnalyse {
 }
 
 export type Analysis =
-  | { kind: 'nothing' }
-  | ({ kind: 'shot' } & Pick<DesktopShot, 'png' | 'width' | 'height' | 'card'>)
+  { kind: 'nothing' } | ({ kind: 'shot' } & Pick<DesktopShot, 'png' | 'width' | 'height' | 'card'>)
 
 async function changedBox(analysis: AnalysisSandbox, masks: Rect[] = []): Promise<Rect | null> {
   const compare = changedBoxCommand(BASELINE, SHOT, [PROMPT_TEXT, SCROLL_GUTTER, ...masks])

@@ -24,8 +24,7 @@ export interface GalleryModCard {
 }
 
 export type GalleryItem =
-  | { kind: 'status-line'; card: GalleryCard }
-  | { kind: 'mod'; card: GalleryModCard }
+  { kind: 'status-line'; card: GalleryCard } | { kind: 'mod'; card: GalleryModCard }
 
 export type GalleryKind = GalleryItem['kind']
 

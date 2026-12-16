@@ -80,8 +80,7 @@ export interface Catalogue {
 }
 
 export type CatalogueRead =
-  | { kind: 'read'; catalogue: Catalogue }
-  | { kind: 'refused'; reason: string }
+  { kind: 'read'; catalogue: Catalogue } | { kind: 'refused'; reason: string }
 
 const refused = (reason: string): CatalogueRead => ({ kind: 'refused', reason })
 
