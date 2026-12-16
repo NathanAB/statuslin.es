@@ -86,7 +86,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",
-    "@electric-sql/pglite": "0.5.16",
+    "@electric-sql/pglite": "0.6.3",
     "@posthog/rollup-plugin": "1.8.0",
     "@swc/core": "1.16.30",
     "@testing-library/react": "16.3.3",
