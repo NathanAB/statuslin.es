@@ -8,7 +8,7 @@ import type { AppDb } from '@/db/types'
 import { configDesktopPreviewJoin, STATUS_LINE_DESKTOP_SCENARIO } from '@/gallery/desktop-preview'
 import { requireEnv } from '@/lib/env'
 import { forEachConcurrently } from '@/lib/for-each-concurrently'
-import { createMemoryPreviewStore, type PreviewImageStore, r2PreviewStoreFromEnv } from '@/lib/r2'
+import { type PreviewImageStore, r2PreviewStoreFromEnv } from '@/lib/r2'
 import { STATUSLINE_ANYWHERE_MOD_SLUG } from '@/lib/statusline-anywhere'
 import { inputStepsSchema } from '@/mods/curation'
 import type { FetchPlugin } from '@/mods/import'
@@ -55,7 +55,7 @@ export interface RenderStatusLineDesktopDeps {
     baseline(inputSteps: DesktopRecordRequest['inputSteps']): Promise<DesktopVersions>
   }
   fetchPlugin: FetchPlugin
-  imageStore?: PreviewImageStore
+  imageStore: PreviewImageStore
   log: (line: string) => void
 }
 
@@ -236,7 +236,7 @@ export async function renderStatusLineDesktop(
     }
   }
 
-  const imageStore = deps.imageStore ?? createMemoryPreviewStore()
+  const { imageStore } = deps
   let failed = 0
   await forEachConcurrently(todo, CONCURRENCY, async (target) => {
     try {

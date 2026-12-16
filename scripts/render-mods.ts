@@ -8,7 +8,7 @@ import * as schema from '@/db/schema'
 import type { AppDb } from '@/db/types'
 import { requireEnv } from '@/lib/env'
 import { forEachConcurrently } from '@/lib/for-each-concurrently'
-import { createMemoryPreviewStore, type PreviewImageStore, r2PreviewStoreFromEnv } from '@/lib/r2'
+import { type PreviewImageStore, r2PreviewStoreFromEnv } from '@/lib/r2'
 import { type InputStep, inputStepsSchema, terminalSetupSchema } from '@/mods/curation'
 import { type Surface, setsTheme } from '@/mods/footprint'
 import type { FetchPlugin } from '@/mods/import'
@@ -89,7 +89,7 @@ export interface RenderModsDeps {
   recorder: ModRecorder
   desktopRecorder: DesktopRecorder
   fetchPlugin: FetchPlugin
-  imageStore?: PreviewImageStore
+  imageStore: PreviewImageStore
   log: (line: string) => void
 }
 
@@ -514,7 +514,7 @@ export async function renderMods(
     if (outcome.kind === 'failed') failed++
     log(outcomeLine(what, surface, outcome))
   }
-  const imageStore = deps.imageStore ?? createMemoryPreviewStore()
+  const { imageStore } = deps
   await forEachConcurrently(todo, CONCURRENCY, async (target) => {
     const outcomes = await renderTarget(
       target,
