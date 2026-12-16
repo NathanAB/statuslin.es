@@ -38,7 +38,7 @@ export const E2B_MOD_TEMPLATE_BUILD_NAME = 'statuslines-mod-render-build'
  * Create sandboxes from it with the SDK's default `secure: true`: without it, envd takes commands
  * with no access token, so code inside the sandbox could ask envd to run commands as root.
  */
-export const E2B_MOD_TEMPLATE_ID = '2xhf3w8qnqxk6o6aj0hi:default'
+export const E2B_MOD_TEMPLATE_ID = '6lea5ye8vrdv9yt2s1gb:default'
 
 /** Root-owned npm prefix holding Claude Code in the mod template, and the binary to run. */
 export const SANDBOX_CLAUDE_CODE_PREFIX = '/opt/statuslines/claude-code'
@@ -58,7 +58,7 @@ export const E2B_DESKTOP_TEMPLATE_BUILD_NAME = 'statuslines-desktop-render-build
  * Immutable E2B snapshot selected by every Desktop recording. Updated only after a reviewed build.
  * Created with `secure: true` like the mod template, for the same reason.
  */
-export const E2B_DESKTOP_TEMPLATE_ID = 'ccjdr5ppjd5uk7n5upd0:default'
+export const E2B_DESKTOP_TEMPLATE_ID = 'gfhy9bvwakx55xw5jik1:default'
 
 /** Root-owned files the Desktop template adds: the boot script and Desktop's managed settings. */
 export const SANDBOX_DESKTOP_DIR = '/opt/statuslines/desktop'
