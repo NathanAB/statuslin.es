@@ -5,6 +5,7 @@ import { isPooledUrl } from '@/db/is-pooled'
 import * as schema from '@/db/schema'
 import type { AppDb } from '@/db/types'
 import { requireEnv } from '@/lib/env'
+import { r2PreviewStoreFromEnv } from '@/lib/r2'
 import { CURATION_FILE, parseCuration } from '@/mods/curation'
 import { createGitHub } from '@/mods/github'
 import { writeTmpPng } from '@/mods/preview-review'
@@ -66,6 +67,7 @@ async function main(): Promise<number> {
   const db = drizzle({ client, schema }) as unknown as Db
   const github = createGitHub()
   const fetchPlugin = createPluginFetcher()
+  const imageStore = r2PreviewStoreFromEnv()
   const pipe = await openAgentPipe(() =>
     log(`the page-copy requests were not all read; run cat '${pipe.requests}' again`),
   )
@@ -91,6 +93,7 @@ async function main(): Promise<number> {
               recorder: e2bModRecorder,
               desktopRecorder: e2bDesktopRecorder(),
               fetchPlugin,
+              imageStore,
               log,
             },
           ),
@@ -120,7 +123,7 @@ async function main(): Promise<number> {
         renderStatusLineDesktop: () =>
           renderStatusLineDesktop(
             {},
-            { db, desktopRecorder: e2bDesktopRecorder(), fetchPlugin, log },
+            { db, desktopRecorder: e2bDesktopRecorder(), fetchPlugin, imageStore, log },
           ),
       },
       {
