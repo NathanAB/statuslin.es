@@ -5,9 +5,20 @@ import { SANDBOX_WORK_DIR } from '../mod-sandbox'
 import { feedScenario } from '../scenario-feed'
 import { startWatch, type WatchOptions, watchButton } from './button-watch'
 import type { RecordingDesktop } from './desktop-sandbox'
-import { parseProbes, probeCommand, type QuietOptions, quietScreenCommand } from './imagemagick'
+import {
+  parseProbes,
+  probeCommand,
+  type QuietOptions,
+  quietScreenCommand,
+  type RegionGrey,
+} from './imagemagick'
 import { clickCommand, keyCommand } from './input'
-import type { DialogButton } from './screen'
+import {
+  type DialogButton,
+  PANE_BORDER_GREY,
+  PANE_EDGE_PROBES,
+  SESSION_DETAILS_TOGGLE,
+} from './screen'
 import { transcriptLinesCommand } from './session'
 
 /** The bounded waits and presses a Desktop session is driven with. */
@@ -21,6 +32,23 @@ const QUIET_SHOT = `${SANDBOX_WORK_DIR}/quiet.png`
  */
 export function buttonShown(window: ThemeWindow, mean: number): boolean {
   return window === 'dark' ? mean > 0.6 : mean < 0.4
+}
+
+/** Two grey levels of a flat border apart, and well under a text column's spread. */
+const BORDER_TOLERANCE = 0.01
+/** Minimum contrast between the pane border and the page just left of it. */
+const BORDER_CONTRAST = 0.03
+
+/**
+ * Whether a plugin pane is already open on the right, replacing session details: a flat border
+ * column at `PANE.x` that contrasts with the page beside it.
+ */
+export function paneShown(border: RegionGrey, page: RegionGrey): boolean {
+  return (
+    Math.abs(border.mean - PANE_BORDER_GREY) < BORDER_TOLERANCE &&
+    border.deviation < BORDER_TOLERANCE &&
+    Math.abs(border.mean - page.mean) >= BORDER_CONTRAST
+  )
 }
 const POLL_MS = 250
 const CONDITION_POLL_MS = 200
@@ -110,6 +138,24 @@ export async function sendPrompt(sandbox: RecordingDesktop): Promise<void> {
     if (exitCode === 0) return
   }
   throw new Error('Desktop did not send the prompt')
+}
+
+async function hasOpenPane(sandbox: RecordingDesktop): Promise<boolean> {
+  const { exitCode, stdout } = await sandbox.run(
+    probeCommand(PROBE_SHOT, [PANE_EDGE_PROBES.border, PANE_EDGE_PROBES.page]),
+  )
+  if (exitCode !== 0) return false
+  const [border, page] = parseProbes(stdout, 2)
+  return border !== undefined && page !== undefined && paneShown(border, page)
+}
+
+/**
+ * Closes Desktop's session details panel unless a mod already opened a plugin pane in its place
+ * (when a pane is open, the details toggle's spot holds the pane's maximize button).
+ */
+export async function closeSessionDetails(sandbox: RecordingDesktop): Promise<void> {
+  if (await hasOpenPane(sandbox)) return
+  expectOk(await sandbox.run(clickCommand(SESSION_DETAILS_TOGGLE)), 'closing the session details')
 }
 
 /** Waits until the screen stops changing, or takes it as it stands after `maxMs`. */

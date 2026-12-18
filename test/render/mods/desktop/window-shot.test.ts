@@ -148,7 +148,7 @@ describe('analyseTheme', () => {
 
     const frame = ran.find((c) => c.includes('-compose difference') && c.includes('baseline.png'))
     expect(masks(frame)).toEqual([
-      [178, 37, 926, 816],
+      [178, 45, 926, 816],
       [168, 818, 932, 858],
       [1088, 0, 1100, 900],
     ])
@@ -280,7 +280,7 @@ describe('analyseTheme', () => {
     expect(uploaded).toContain('/home/user/.statuslines/mod-default.png')
     const compared = ran.find((c) => c.includes('mod-default.png'))
     expect(masks(compared)).toEqual([
-      [178, 37, 926, 816],
+      [178, 45, 926, 816],
       [168, 818, 932, 858],
       [1088, 0, 1100, 900],
     ])
@@ -304,7 +304,7 @@ describe('analyseTheme', () => {
     const look = ran.find((c) => c.includes("'%#'"))
     expect(look).toContain("'png:/home/user/.statuslines/shot.png[0]'")
     expect(masks(look)).toEqual([
-      [178, 37, 926, 816],
+      [178, 45, 926, 816],
       [168, 818, 932, 858],
       [1088, 0, 1100, 900],
     ])

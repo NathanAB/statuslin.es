@@ -1,6 +1,6 @@
 /**
  * Every fixed screen position the Desktop recorder clicks, probes or crops, in CSS pixels of
- * Claude Desktop 6.28899.6 in dark theme with its sidebar and session details closed. Measured on
+ * Claude Desktop 19.39161.1 in dark theme with its sidebar and session details closed. Measured on
  * recorded screenshots; a Desktop upgrade means re-measuring here and running
  * `bun run smoke:desktop <out-dir>`.
  */
@@ -47,8 +47,8 @@ export const WELCOME_CONTINUE: DialogButton = {
 
 /** "Trust this workspace?" → "Trust workspace". */
 export const TRUST_WORKSPACE: DialogButton = {
-  click: fromCenter(121, 61),
-  probe: rectFromCenter(66, 52, 110, 18),
+  click: fromCenter(113, 72),
+  probe: rectFromCenter(58, 63, 110, 18),
 }
 
 /** "Auto mode is now Claude Code's default permission mode" → "Got it". */
@@ -59,10 +59,13 @@ export const AUTO_MODE_GOT_IT: DialogButton = {
 
 /**
  * The header button that shows and hides a session's details (its Environment and Context), which
- * Desktop opens beside every new session. Desktop binds no key to it.
+ * Desktop opens beside every new session unless a mod opened a plugin pane. Desktop binds no key
+ * to it.
  */
-export const SESSION_DETAILS_TOGGLE: Point = { x: 803, y: 18 }
-/** Inside the prompt box whether or not a pane is open, so a click focuses it. */
+export const SESSION_DETAILS_TOGGLE: Point = { x: 924, y: 22 }
+/** Inside the centred Welcome prompt box before the first prompt starts the session. */
+export const NEW_SESSION_PROMPT_FOCUS: Point = fromCenter(0, 40)
+/** Inside the bottom prompt box once a session is running, whether or not a pane is open. */
 export const PROMPT_FOCUS: Point = { x: 300, y: WINDOW.height - 60 }
 /** The left margin of the main area: clicking it takes focus off the prompt, so no caret blinks. */
 export const BLUR: Point = { x: 20, y: WINDOW.height - 170 }
@@ -82,7 +85,7 @@ export const PROMPT_TEXT: Rect = {
   height: PROMPT_BOX.height - 4,
 }
 /** The top of the chat's scrolling area, just under the session header. */
-export const CHAT_TOP = 37
+export const CHAT_TOP = 45
 /**
  * The foot of the chat's scrollbar, where Desktop draws its down arrow, and the end of its thumb
  * when the chat sits scrolled to its newest message. Desktop draws the scrollbar only while the
@@ -90,22 +93,21 @@ export const CHAT_TOP = 37
  */
 export const SCROLLBAR_FOOT: Rect = { x: 1092, y: 876, width: 6, height: 14 }
 export const PANE: Rect = {
-  x: 733,
+  x: 528,
   y: CHAT_TOP,
-  width: WINDOW.width - 733,
+  width: WINDOW.width - 528,
   height: WINDOW.height - CHAT_TOP,
 }
-/** The pane's title bar, down to and including the line under it. */
-const PANE_TITLE_HEIGHT = 44
 /**
- * A pane's body, where its mod draws: under its title bar and right of its one-pixel border. Its
- * background is the page's, so a row profile reads its empty rows as blank.
+ * A pane's body, where its mod draws: under the window header (where Desktop places the pane's
+ * tab) and right of its one-pixel border. Its background is the page's, so a row profile reads its
+ * empty rows as blank.
  */
 export const PANE_BODY: Rect = {
   x: PANE.x + 1,
-  y: PANE.y + PANE_TITLE_HEIGHT,
+  y: PANE.y,
   width: PANE.width - 1,
-  height: PANE.height - PANE_TITLE_HEIGHT,
+  height: PANE.height,
 }
 /** The chat column's left edge (its prompt box's border) while a pane is open. */
 export const PANE_CHAT_LEFT = 32
@@ -178,6 +180,15 @@ export const BORDER_PROBES = {
   promptBesidePane: { x: PANE_CHAT_LEFT, y: PROMPT_BOX.y + 14, width: 1, height: 14 },
   pane: { x: PANE.x, y: 200, width: 1, height: 400 },
 } satisfies Record<string, Rect>
+
+/**
+ * One-pixel columns at a plugin pane's left border and the page just left of it: probed during a
+ * session to see whether a mod already opened a pane in place of session details.
+ */
+export const PANE_EDGE_PROBES = {
+  border: BORDER_PROBES.pane,
+  page: { ...BORDER_PROBES.pane, x: PANE.x - CROP_MARGIN },
+} satisfies { border: Rect; page: Rect }
 
 /**
  * One-pixel columns of Desktop's own window with no pane open: where the prompt box's left border

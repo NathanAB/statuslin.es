@@ -246,19 +246,19 @@ describe('frameChat', () => {
 
 describe('framePane', () => {
   /** The pane and the crop margin around it, inside the window: the pane runs to its edges. */
-  const PANE_ONLY = { x: 729, y: 33, width: 371, height: 867 }
-  const PANE_RIGHT_OF_BORDER = { x: 734, width: 366 }
+  const PANE_ONLY = { x: 524, y: 41, width: 576, height: 859 }
+  const PANE_RIGHT_OF_BORDER = { x: 529, width: 571 }
   /**
-   * Curated mods' panes, read across the pane's body from Desktop 6.28899.6 shots in the recording
-   * sandbox: the session header, the pane's title bar, then what the mod draws.
+   * Curated mods' panes, read across the pane's body from Desktop 19.39161.1 shots in the recording
+   * sandbox: the window header (with the pane's tab), then what the mod draws.
    */
   const paneOf = (slug: keyof typeof paneRows) => parseRowProfile(paneRows[slug], WINDOW.height)
 
   it.each([
-    { slug: 'flightdeck', firstDrawn: 101, cardEndsAtBlankRow: 293 },
-    { slug: 'pets', firstDrawn: 97, lastDrawn: 283 },
-    { slug: 'code-pet', firstDrawn: 111, lastDrawn: 195 },
-    { slug: 'filetree', firstDrawn: 102, cardEndsAtBlankRow: 384 },
+    { slug: 'flightdeck', firstDrawn: 65, cardEndsAtBlankRow: 331 },
+    { slug: 'pets', firstDrawn: 61, lastDrawn: 258 },
+    { slug: 'code-pet', firstDrawn: 71, lastDrawn: 139 },
+    { slug: 'filetree', firstDrawn: 66, cardEndsAtBlankRow: 347 },
   ] as const)('cards what $slug draws in its pane, leaving out the chat', (row) => {
     const { slug, firstDrawn } = row
     const top = firstDrawn - 8
@@ -271,7 +271,7 @@ describe('framePane', () => {
   it('crops and cards the pane alone, leaving out the chat beside it', () => {
     const frame = framePane(paneOf('flightdeck'))
 
-    expect(frame).toMatchObject({ rect: PANE_ONLY, card: { ...PANE_RIGHT_OF_BORDER, y: 93 } })
+    expect(frame).toMatchObject({ rect: PANE_ONLY, card: { ...PANE_RIGHT_OF_BORDER, y: 57 } })
   })
 
   it('cuts a pane too tall for a card at a blank row', () => {
@@ -283,7 +283,7 @@ describe('framePane', () => {
   })
 
   it('cards the pane top when nothing shows in its body', () => {
-    expect(framePane(rows([37, 80, 0.2]))).toEqual({
+    expect(framePane(rows([10, 44, 0.2]))).toEqual({
       rect: PANE_ONLY,
       card: { ...PANE_ONLY, height: CARD_MAX_HEIGHT },
     })
