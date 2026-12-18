@@ -31,7 +31,9 @@ const THEME = "sets Claude Desktop's colors and background"
  *  Meanings checked on 2026-10-22 against code.claude.com/docs/en/plugins/mods/reference, /api,
  *  /events and /admin, and the mods types in anthropics/claude-code (mods/types/claude-code.d.ts).
  *  The theme, pointer, Backdrop and Placed entries checked on 2026-11-23 against the reference and
- *  the plugin-authoring skill's look.md and types, from Claude Code 2.1.330. */
+ *  the plugin-authoring skill's look.md and types, from Claude Code 2.1.330.
+ *  session.*, session.state, ui.fault, $.process.hookEnv, $.session.info and $.ui.notify
+ *  checked on 2026-12-18 against mods/types/claude-code.d.ts (Claude Code 2.1.352). */
 export const FOOTPRINT_MEANINGS = new Map<string, EntryMeaning>(
   Object.entries({
     '$.process.run': { phrase: 'runs programs', risk: true, short: 'run programs' },
@@ -84,6 +86,11 @@ export const FOOTPRINT_MEANINGS = new Map<string, EntryMeaning>(
       risk: true,
       short: 'change the conversation',
     },
+    'session.*': {
+      phrase: 'sees every session event, including messages, and can change them',
+      risk: true,
+      short: 'intercept session events',
+    },
     'prompt.context': {
       phrase: 'sees the context sent with your first message, such as CLAUDE.md, and can change it',
       risk: true,
@@ -131,6 +138,7 @@ export const FOOTPRINT_MEANINGS = new Map<string, EntryMeaning>(
     '$.ui.copy': { phrase: 'copies to your clipboard' },
     '$.ui.ask': { phrase: 'asks you questions' },
     '$.audio.play': { phrase: 'plays sounds' },
+    '$.ui.notify': { phrase: 'sends notifications' },
     '$.theme.set': { phrase: THEME, draws: 'window-background' },
     '$.theme.clear': { phrase: THEME },
     // How a mod set its background before $.theme; theme mods still try it on older builds.
@@ -198,6 +206,7 @@ export const FOOTPRINT_MEANINGS = new Map<string, EntryMeaning>(
     '$.clock.sleep': SILENT,
     '$.state.get': SILENT,
     '$.state.set': SILENT,
+    '$.process.hookEnv': SILENT,
     '$.session.cwd': SILENT,
     '$.session.id': SILENT,
     '$.session.root': SILENT,
@@ -205,6 +214,7 @@ export const FOOTPRINT_MEANINGS = new Map<string, EntryMeaning>(
     '$.session.usage': SILENT,
     '$.session.version': SILENT,
     '$.session.model': SILENT,
+    '$.session.info': SILENT,
     '$.session.surfaces': SILENT,
     '$.ui.resolve': SILENT,
     '$.ui.invalidate': SILENT,
@@ -217,12 +227,14 @@ export const FOOTPRINT_MEANINGS = new Map<string, EntryMeaning>(
     'session.end': SILENT,
     'session.compact': SILENT,
     'session.measure': SILENT,
+    'session.state': SILENT,
     'turn.start': SILENT,
     'turn.step': SILENT,
     'turn.complete': SILENT,
     'ui.focus': SILENT,
     'ui.scroll': SILENT,
     'ui.message': SILENT,
+    'ui.fault': SILENT,
     'ui.close': SILENT,
     'ui.press': SILENT,
     'ui.input': SILENT,
