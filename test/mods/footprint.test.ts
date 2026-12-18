@@ -170,11 +170,27 @@ describe('describeFootprint on the calls and events published mods use', () => {
     ['engine.create', 'adds its own methods for other mods to call', false],
     ['ui.status', 'can change or hide the status entries other mods show', false],
     ['ui.log', 'can change or hide the transcript lines other mods add', false],
+    ['$.ui.notify', 'sends notifications', false],
+    ['session.*', 'sees every session event, including messages, and can change them', true],
   ] as const)('describes %s as %j, a risk: %s', (entry, phrase, risk) => {
     const result = describeFootprint({ events: [entry], calls: [] })
     expect(result.unknown).toEqual([])
     expect(result.phrases).toEqual([phrase])
     expect(result.risks).toEqual(risk ? [phrase] : [])
+  })
+
+  it('says nothing about plugin hook env, session metadata, UI faults or session state', () => {
+    const result = describeFootprint({
+      events: ['ui.fault', 'session.state'],
+      calls: ['$.process.hookEnv', '$.session.info'],
+    })
+    expect(result).toEqual({ phrases: [], risks: [], shortRisks: [], unknown: [], draws: [] })
+  })
+
+  it('keeps an unmapped single session event unknown instead of treating it as session.*', () => {
+    expect(describeFootprint({ events: ['session.futureEvent'], calls: [] }).unknown).toEqual([
+      'session.futureEvent',
+    ])
   })
 
   it('says nothing about moving focus inside its own drawing or reading the model name', () => {

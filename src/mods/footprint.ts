@@ -54,7 +54,9 @@ function meaningOf(name: string, args: MatcherArgs): { key: string; meaning: Ent
   const keys = [
     ...Object.entries(args).map(([k, v]) => `${name}{${k}=${v}}`),
     name,
-    `${namespace}.*`,
+    // Only `classic.*` is a prefix fallback (every settings hook event shares one meaning);
+    // other wildcards such as `session.*` match only when a mod hooks that literal wildcard.
+    ...(namespace === 'classic' ? ['classic.*'] : []),
   ]
   for (const key of keys) {
     const meaning = FOOTPRINT_MEANINGS.get(key)

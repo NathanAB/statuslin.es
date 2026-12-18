@@ -119,7 +119,7 @@ function profileFor(command: string, opts: FakeShots): string {
     // end and leaves the strip at the replies' left edge blank.
     return strips[0]?.[1] === String((918 - 5) * SCALE) ? profile(...bubbles) : profile()
   }
-  if (command.includes('-crop 732x')) return opts.pane ?? profile()
+  if (command.includes('-crop 1142x')) return opts.pane ?? profile()
   if (command.includes('-crop 1568x'))
     return opts.cropContent ?? opts.content ?? profile(PROMPT_ROWS)
   if (command.includes('-crop 6x')) return opts.plate ?? profile()
@@ -635,9 +635,9 @@ describe('analyseShot', () => {
 
     expect(result).toMatchObject({
       kind: 'shot',
-      width: 371,
-      height: 867,
-      card: { width: 371, height: 150 },
+      width: 576,
+      height: 859,
+      card: { width: 576, height: 150 },
     })
     expect(ran.some((c) => c.includes('-compose difference -composite -compose over'))).toBe(false)
   })
@@ -645,7 +645,7 @@ describe('analyseShot', () => {
   it("cards what the mod draws in its pane, from inside the pane's border", async () => {
     const { analysis, ran } = fakeAnalysis({
       shot: PANE,
-      pane: profile([37, 80], [93, 361]),
+      pane: profile([10, 44], [93, 361]),
     })
 
     const result = await analyseShot(analysis, {
@@ -655,8 +655,8 @@ describe('analyseShot', () => {
       typedSlashCommand: false,
     })
 
-    expect(result).toMatchObject({ kind: 'shot', card: { width: 366, height: 370 - 85 } })
-    expect(ran.some((c) => c.includes('-crop 732x570+1468+170'))).toBe(true)
+    expect(result).toMatchObject({ kind: 'shot', card: { width: 571, height: 370 - 85 } })
+    expect(ran.some((c) => c.includes('-crop 1142x570+1058+170'))).toBe(true)
   })
 
   it('refuses a baseline that shows a pane', async () => {

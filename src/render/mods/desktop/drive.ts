@@ -16,6 +16,7 @@ import { clickCommand, keyCommand, moveCommand, typeFileCommand, typingMs } from
 import {
   type ButtonWait,
   COMMAND_SLACK_MS,
+  closeSessionDetails,
   expectOk,
   pressButton,
   SEND_MAX_MS,
@@ -27,8 +28,8 @@ import {
   AUTO_MODE_GOT_IT,
   BLUR,
   MOUSE_REST,
+  NEW_SESSION_PROMPT_FOCUS,
   PROMPT_FOCUS,
-  SESSION_DETAILS_TOGGLE,
   TRUST_WORKSPACE,
   WELCOME_CONTINUE,
 } from './screen'
@@ -54,6 +55,8 @@ const DEEP_LINK_MAX_MS = 15_000
 const TRUST: ButtonWait = { stableMs: 500, goneMs: 1000, maxMs: 8_000 }
 const AUTO_MODE: ButtonWait = { stableMs: 300, goneMs: 500, maxMs: 4_000 }
 const REPLY_MAX_MS = 30_000
+/** Lets Desktop paint the reply and any pane a mod opens on session start before probing. */
+const REPLY_SETTLE: QuietOptions = { quietMs: 1_000, maxMs: 5_000, pollMs: 300 }
 const TYPED_PAUSE_MS = 800
 const STEP_SETTLE: QuietOptions = { quietMs: 2_000, maxMs: 15_000, pollMs: 500 }
 const FINAL_SETTLE: QuietOptions = { quietMs: 2_000, maxMs: 10_000, pollMs: 500 }
@@ -71,6 +74,8 @@ const SESSION_MAX_MS =
   AUTO_MODE.maxMs +
   SEND_MAX_MS +
   REPLY_MAX_MS +
+  REPLY_SETTLE.maxMs +
+  COMMAND_SLACK_MS +
   FINAL_SETTLE.maxMs +
   // Printing the final shot.
   COMMAND_TIMEOUT_MS
@@ -159,11 +164,12 @@ export async function driveSession(
   await bootDesktop(desktop, window)
   expectOk(await desktop.run(keyCommand('ctrl+b')), 'collapsing the sidebar')
   await openSession(desktop, window)
-  expectOk(await desktop.run(clickCommand(PROMPT_FOCUS)), 'focusing the prompt')
+  expectOk(await desktop.run(clickCommand(NEW_SESSION_PROMPT_FOCUS)), 'focusing the prompt')
   expectOk(await desktop.run(keyCommand('End')), 'moving to the end of the prompt')
   await sendPrompt(desktop)
   await waitFor(desktop, 'the scripted reply', repliedCommand(feedScenario()), REPLY_MAX_MS)
-  expectOk(await desktop.run(clickCommand(SESSION_DETAILS_TOGGLE)), 'closing the session details')
+  await settle(desktop, REPLY_SETTLE)
+  await closeSessionDetails(desktop)
   for (const [i, step] of inputSteps.entries()) await typeStep(desktop, step, i)
   expectOk(await desktop.run(clickCommand(BLUR)), 'clicking off the prompt')
   expectOk(await desktop.run(moveCommand(MOUSE_REST)), 'resting the mouse')
