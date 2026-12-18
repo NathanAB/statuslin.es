@@ -139,10 +139,14 @@ const RELATED: GalleryItem[] = [
   },
 ]
 
-function renderPage(mod: Partial<ModDetail> & { related?: GalleryItem[] } = {}) {
+function renderPage(
+  mod: Partial<ModDetail> & { related?: GalleryItem[] } = {},
+  viewerIsAuthor = false,
+) {
   vi.spyOn(ModRoute, 'useLoaderData').mockReturnValue({
     mod: { ...MOD, related: [], themes: [], ...mod },
     user: null,
+    viewerIsAuthor,
     origin: ORIGIN,
   })
   const Page = ModRoute.options.component
@@ -408,7 +412,6 @@ describe('mod page', () => {
       'What this mod can do',
       'Preview',
       'What it does',
-      'Badge for your README',
     ])
     for (let i = 1; i < order.length; i++) {
       const earlier = order[i - 1] as Node
@@ -641,7 +644,6 @@ describe('mod page', () => {
       'Preview',
       'What it does',
       'Common questions',
-      'Badge for your README',
       'More like this',
     ])
     const questions = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
@@ -810,10 +812,23 @@ describe('mod page README badge', () => {
   const BADGE_MARKDOWN = `[![Reviewed on statuslin.es](${ORIGIN}/badge/mods/filetree.svg)](${LINK})`
   const CARD_MARKDOWN = `[![Preview on statuslin.es](${ORIGIN}/og/mods/filetree.png)](${LINK})`
 
-  it('offers the live badge and both snippets, with fixed alt text and never the title', () => {
-    renderPage({ title: 'Evil ](javascript:x) Title' })
+  it('hides the badge section from visitors who did not submit the mod', () => {
+    renderPage()
 
-    const section = within(screen.getByRole('region', { name: 'Badge for your README' }))
+    expect(screen.queryByRole('region', { name: 'Badge for your README' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Badge for your README' })).toBeNull()
+  })
+
+  it('highlights the badge at the top for the submitter, with fixed alt text and never the title', () => {
+    renderPage({ title: 'Evil ](javascript:x) Title' }, true)
+
+    const region = screen.getByRole('region', { name: 'Badge for your README' })
+    expect(region.getAttribute('data-slot')).toBe('callout')
+    const breadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' })
+    expect(
+      region.compareDocumentPosition(breadcrumb) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    const section = within(region)
     expect(section.getByRole('img', { name: 'Reviewed on statuslin.es' }).getAttribute('src')).toBe(
       `${ORIGIN}/badge/mods/filetree.svg`,
     )
@@ -822,7 +837,7 @@ describe('mod page README badge', () => {
   })
 
   it('shows the preview card its snippet embeds, after the badge and before the card snippet', () => {
-    renderPage()
+    renderPage({}, true)
 
     const section = within(screen.getByRole('region', { name: 'Badge for your README' }))
     const card = section.getByRole('img', { name: 'Preview on statuslin.es' })
@@ -839,7 +854,7 @@ describe('mod page README badge', () => {
     ['badge', 'Copy badge Markdown', BADGE_MARKDOWN],
     ['card', 'Copy preview card Markdown', CARD_MARKDOWN],
   ])('copies the %s snippet as an event, never as an install', async (snippet, button, text) => {
-    renderPage()
+    renderPage({}, true)
 
     fireEvent.click(screen.getByRole('button', { name: button }))
 

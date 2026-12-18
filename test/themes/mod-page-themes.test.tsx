@@ -70,6 +70,7 @@ function renderPage(mod: Partial<ModDetail>, themes: PublishedTheme[]) {
   vi.spyOn(ModRoute, 'useLoaderData').mockReturnValue({
     mod: { ...PACK, related: [], themes, ...mod },
     user: null,
+    viewerIsAuthor: false,
     origin: 'https://statuslin.es',
   })
   const Page = ModRoute.options.component

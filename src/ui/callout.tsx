@@ -1,4 +1,4 @@
-import type * as React from 'react'
+import { type ReactNode, useId } from 'react'
 
 import { cn } from '@/lib/cn'
 import { Heading, Text } from '@/ui/text'
@@ -7,17 +7,25 @@ import { Heading, Text } from '@/ui/text'
 // tint that pulls the eye, with no border: used where a section must not be skipped.
 interface CalloutProps {
   title: string
-  icon?: React.ReactNode
-  description?: React.ReactNode
-  children?: React.ReactNode
+  icon?: ReactNode
+  description?: ReactNode
+  headingLevel?: 2 | 3
+  children?: ReactNode
 }
 
-export function Callout({ title, icon, description, children }: CalloutProps) {
+export function Callout({ title, icon, description, headingLevel = 3, children }: CalloutProps) {
+  const headingId = useId()
   return (
-    <div className={cn('rounded-panel bg-primary/8 px-5 py-4.5')}>
+    <section
+      aria-labelledby={headingId}
+      data-slot="callout"
+      className={cn('rounded-panel bg-primary/8 px-5 py-4.5')}
+    >
       <div className={cn('flex items-center gap-2')}>
         {icon ? <span className={cn('text-primary flex')}>{icon}</span> : null}
-        <Heading level={3}>{title}</Heading>
+        <Heading level={headingLevel} id={headingId}>
+          {title}
+        </Heading>
       </div>
       {description ? (
         <div className={cn('mt-1')}>
@@ -27,6 +35,6 @@ export function Callout({ title, icon, description, children }: CalloutProps) {
         </div>
       ) : null}
       {children ? <div className={cn('mt-4')}>{children}</div> : null}
-    </div>
+    </section>
   )
 }
