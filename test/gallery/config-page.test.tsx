@@ -318,13 +318,27 @@ describe('status line page README badge', () => {
   const ORIGIN = 'https://site.example.test'
   const LINK = `${ORIGIN}/c/powerline-dracula-6936b97c?utm_source=readme-badge`
 
-  it('offers the badge snippet under the source, and copying it is an event, not an install', async () => {
+  it('hides the badge section from visitors who did not submit the status line', () => {
+    renderPage(false)
+
+    expect(screen.queryByRole('region', { name: 'Badge for your README' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Badge for your README' })).toBeNull()
+  })
+
+  it('highlights the badge at the top for the author, and copying it is an event, not an install', async () => {
     const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
-    renderPage()
+    renderPage(true)
 
-    expectInOrder([h2('Source'), h2('Badge for your README'), h2('More status lines')])
-    const section = within(screen.getByRole('region', { name: 'Badge for your README' }))
+    const region = screen.getByRole('region', { name: 'Badge for your README' })
+    expect(region.getAttribute('data-slot')).toBe('callout')
+    expectInOrder([
+      screen.getByText('This is your status line.'),
+      region,
+      screen.getByRole('navigation', { name: 'Breadcrumb' }),
+      screen.getByRole('heading', { level: 1, name: 'Powerline Dracula' }),
+    ])
+    const section = within(region)
     expect(section.getByRole('img', { name: 'Reviewed on statuslin.es' }).getAttribute('src')).toBe(
       `${ORIGIN}/badge/c/powerline-dracula-6936b97c.svg`,
     )

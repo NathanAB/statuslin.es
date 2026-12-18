@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { axe } from 'vitest-axe'
 import { ReadmeBadgeSection } from '@/badge/readme-badge-section'
 
 vi.mock('@posthog/react', () => ({ usePostHog: () => ({ capture: vi.fn() }) }))
@@ -12,18 +13,21 @@ vi.mock('@/lib/site', async (importOriginal) => ({
 }))
 
 function renderSection() {
-  render(<ReadmeBadgeSection kind="mod" slug="radar" origin="https://example.test" />)
+  return render(<ReadmeBadgeSection kind="mod" slug="radar" origin="https://example.test" />)
 }
 
 describe('ReadmeBadgeSection', () => {
-  it('speaks to whoever owns the listing, since every visitor sees it', () => {
-    renderSection()
+  it('highlights the section in a callout and speaks directly to the owner', async () => {
+    const { container } = renderSection()
 
+    const region = screen.getByRole('region', { name: 'Badge for your README' })
+    expect(region.getAttribute('data-slot')).toBe('callout')
+    expect(screen.getByRole('heading', { level: 2, name: 'Badge for your README' })).toBeTruthy()
     expect(
-      screen.getByText(
-        'Own this listing? Add it to your README. The badge shows the install count as it grows.',
-      ),
+      screen.getByText('Add it to your README. The badge shows the install count as it grows.'),
     ).toBeTruthy()
+    expect(screen.queryByText(/Own this listing\?/)).toBeNull()
+    expect(await axe(container)).toHaveNoViolations()
   })
 
   it('shows the live badge at its 20px height through the badge image', () => {

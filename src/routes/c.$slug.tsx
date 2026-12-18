@@ -45,7 +45,7 @@ export const Route = createFileRoute('/c/$slug')({
     if (!detail) throw notFound()
     const [user, viewerIsAuthor, mods] = await Promise.all([
       getSession(),
-      getViewerIsAuthor({ data: { slug: params.slug } }),
+      getViewerIsAuthor({ data: { kind: 'status_line', slug: params.slug } }),
       getStatusLineModsFn({ data: { tags: detail.tags } }),
     ])
     return { detail, user, viewerIsAuthor, mods, origin: siteUrl() }
@@ -118,6 +118,11 @@ function ConfigDetail() {
     <PageShell user={user}>
       <DetailPageLayout
         notice={<OwnerUpdateStrip slug={detail.slug} viewerIsAuthor={viewerIsAuthor} />}
+        badge={
+          viewerIsAuthor ? (
+            <ReadmeBadgeSection kind="status_line" slug={detail.slug} origin={origin} />
+          ) : undefined
+        }
         header={<ConfigHeader detail={detail} />}
         beforeInstall={
           <InstallFacts
@@ -175,7 +180,6 @@ function ConfigDetail() {
             onCopied={() => copyController.record('script')}
           />
         }
-        badge={<ReadmeBadgeSection kind="status_line" slug={detail.slug} origin={origin} />}
         // Internal links: without these, every config page is a crawl dead end.
         related={
           <>

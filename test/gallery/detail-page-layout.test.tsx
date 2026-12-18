@@ -33,11 +33,12 @@ function section(title: string) {
 }
 
 describe('DetailPageLayout', () => {
-  it('runs notice, header, install, preview, what it does, source, then related', () => {
+  it('runs notice, badge, header, install, preview, what it does, source, then related', () => {
     renderLayout()
 
     const order = [
       screen.getByText('notice'),
+      screen.getByText('badge'),
       screen.getByText('header'),
       screen.getByText('install'),
       screen.getByText('before you install'),
@@ -76,10 +77,10 @@ describe('DetailPageLayout', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'What it does' })).toBeTruthy()
   })
 
-  it('needs no notice or related section', () => {
-    const { container } = renderLayout({ notice: undefined, related: undefined })
+  it('needs no notice, badge, or related section', () => {
+    const { container } = renderLayout({ notice: undefined, badge: undefined, related: undefined })
 
-    expect(container.textContent).not.toMatch(/notice|related/)
+    expect(container.textContent).not.toMatch(/notice|badge|related/)
     expect(screen.getByText('header')).toBeTruthy()
   })
 })

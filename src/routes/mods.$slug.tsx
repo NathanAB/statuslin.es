@@ -2,6 +2,7 @@ import { usePostHog } from '@posthog/react'
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { ReadmeBadgeSection } from '@/badge/readme-badge-section'
+import { getViewerIsAuthor } from '@/gallery/authorship'
 import { DetailPageLayout } from '@/gallery/detail-page-layout'
 import { getSession } from '@/lib/auth-functions'
 import { canonicalLink } from '@/lib/canonical'
@@ -29,7 +30,11 @@ export const Route = createFileRoute('/mods/$slug')({
   loader: async ({ params }) => {
     const mod = await getModDetailFn({ data: { slug: params.slug } })
     if (!mod) throw notFound()
-    return { mod, user: await getSession(), origin: siteUrl() }
+    const [user, viewerIsAuthor] = await Promise.all([
+      getSession(),
+      getViewerIsAuthor({ data: { kind: 'mod', slug: params.slug } }),
+    ])
+    return { mod, user, viewerIsAuthor, origin: siteUrl() }
   },
   head: ({ loaderData }) => {
     const mod = loaderData?.mod
@@ -71,7 +76,7 @@ export const Route = createFileRoute('/mods/$slug')({
 
 function ModPage() {
   const posthog = usePostHog()
-  const { mod, user, origin } = Route.useLoaderData()
+  const { mod, user, viewerIsAuthor, origin } = Route.useLoaderData()
   const copyController = useRecordModCopy(mod.id, mod.copyCount)
   const faq = mod.generatedContent?.faq ?? []
 
@@ -82,6 +87,11 @@ function ModPage() {
   return (
     <PageShell user={user}>
       <DetailPageLayout
+        badge={
+          viewerIsAuthor ? (
+            <ReadmeBadgeSection kind="mod" slug={mod.slug} origin={origin} />
+          ) : undefined
+        }
         header={<ModHeader mod={mod} />}
         beforeInstall={
           <InstallFacts
@@ -110,7 +120,6 @@ function ModPage() {
           authorWords: mod.generatedContent ? mod.description : undefined,
         }}
         faq={faq.length > 0 ? <FaqSection entries={faq} /> : undefined}
-        badge={<ReadmeBadgeSection kind="mod" slug={mod.slug} origin={origin} />}
         related={<ModRelated items={mod.related} />}
       />
     </PageShell>
