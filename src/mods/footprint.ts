@@ -37,10 +37,11 @@ export const SURFACE_LABEL: Record<Surface, string> = {
 
 const MEANING_RANK = new Map([...FOOTPRINT_MEANINGS.keys()].map((key, i) => [key, i]))
 
-/** A footprint entry split into its name and its matcher arguments. */
+/** A footprint entry split into its name and its matcher arguments, ignoring trailing validator asides. */
 export function parseEntry(entry: string): { name: string; args: MatcherArgs } {
-  const match = /^([^{]+)(?:\{(.*)\})?$/.exec(entry)
-  const name = match?.[1] ?? entry
+  const withoutAside = entry.replace(/\s*\([^)]*\)$/, '')
+  const match = /^([^{]+)(?:\{(.*)\})?$/.exec(withoutAside)
+  const name = match?.[1] ?? withoutAside
   const args: MatcherArgs = {}
   for (const pair of match?.[2]?.split(', ') ?? []) {
     const eq = pair.indexOf('=')
