@@ -193,6 +193,14 @@ describe('describeFootprint on the calls and events published mods use', () => {
     ])
   })
 
+  it('ignores trailing validator asides on event entries, such as default matcher key notes', () => {
+    const result = describeFootprint({
+      events: ['ui.render{component=Pane, requestId=?} (default matcher key: plugin)'],
+      calls: [],
+    })
+    expect(result).toEqual({ phrases: [], risks: [], shortRisks: [], unknown: [], draws: ['pane'] })
+  })
+
   it('says nothing about moving focus inside its own drawing or reading the model name', () => {
     const result = describeFootprint({ events: [], calls: ['$.ui.focus', '$.session.model'] })
     expect(result).toEqual({ phrases: [], risks: [], shortRisks: [], unknown: [], draws: [] })

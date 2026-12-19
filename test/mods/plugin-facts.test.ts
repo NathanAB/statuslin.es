@@ -90,6 +90,17 @@ describe('parseFootprint', () => {
   it('is empty for a plugin with no hook modules', () => {
     expect(parseFootprint({ success: true, contents: [] })).toEqual({ events: [], calls: [] })
   })
+
+  it('strips trailing validator asides from hooked events as it does from calls', () => {
+    const report = validateWith([
+      './a.ts hooks: session.start, ui.render{component=Pane, requestId=?} (default matcher key: plugin)',
+      './a.ts calls: $.ui.open (via openPane)',
+    ])
+    expect(parseFootprint(report)).toEqual({
+      events: ['session.start', 'ui.render{component=Pane, requestId=?}'],
+      calls: ['$.ui.open'],
+    })
+  })
 })
 
 describe('parseFootprint and module paths', () => {

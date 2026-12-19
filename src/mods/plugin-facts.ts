@@ -116,9 +116,11 @@ function splitTopLevel(list: string): string[] {
 
 /**
  * The events a plugin hooks and the `$` calls it makes, from the `hooks:` and `calls:` notes of
- * `claude plugin validate --json`. Matchers stay (`ui.render{component=AbovePrompt}`); the
- * `(via fn)` asides on calls go.
+ * `claude plugin validate --json`. Matchers stay (`ui.render{component=AbovePrompt}`); trailing
+ * validator asides such as `(via fn)` or `(default matcher key: plugin)` go.
  */
+const stripAside = (entry: string) => entry.replace(/\s*\([^)]*\)$/, '')
+
 export function parseFootprint(validateJson: unknown): ModFootprint {
   const { contents = [] } = validateReportSchema.parse(validateJson)
   const events = new Set<string>()
@@ -126,9 +128,9 @@ export function parseFootprint(validateJson: unknown): ModFootprint {
   for (const note of contents.flatMap((section) => section.notes ?? [])) {
     const labelled = moduleNote(note)
     if (labelled?.label === 'hooks')
-      for (const event of splitTopLevel(labelled.list)) events.add(event)
+      for (const event of splitTopLevel(labelled.list)) events.add(stripAside(event))
     if (labelled?.label === 'calls' && labelled.list !== NO_CALLS) {
-      for (const call of splitTopLevel(labelled.list)) calls.add(call.replace(/\s*\(.*\)$/, ''))
+      for (const call of splitTopLevel(labelled.list)) calls.add(stripAside(call))
     }
   }
   return { events: footprintList('event', events), calls: footprintList('call', calls) }
