@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, delimiter, dirname, join } from 'node:path'
 import type { ICruiseResult } from 'dependency-cruiser'
 import { afterEach, describe, expect, test } from 'vitest'
 
@@ -15,10 +15,19 @@ const TIMEOUT_MS = 30_000
 // The JSON report of the whole of src is over a megabyte, past spawnSync's default buffer, which
 // cuts the output short and leaves it unparseable.
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024
+// `bun run check:boundaries` runs depcruise on Node, but `bun --bun run test` puts a `node` that is
+// really Bun first on PATH, in a bun-node-* folder. On Bun, depcruise never exits: TypeScript 7.1's
+// API fails after starting its compiler process, which stays alive
+// (https://github.com/oven-sh/bun/issues/39747). Dropping that folder runs the real Node.
+const PATH_WITH_REAL_NODE = (process.env.PATH ?? '')
+  .split(delimiter)
+  .filter((dir) => !basename(dir).startsWith('bun-node-'))
+  .join(delimiter)
 
 function depcruise(cwd: string, extraArgs: string[] = []) {
   return spawnSync(DEPCRUISE, ['src', '--config', CONFIG, ...extraArgs], {
     cwd,
+    env: { ...process.env, PATH: PATH_WITH_REAL_NODE },
     encoding: 'utf8',
     timeout: TIMEOUT_MS,
     maxBuffer: MAX_OUTPUT_BYTES,
