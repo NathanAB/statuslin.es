@@ -1424,7 +1424,7 @@
         "switchSteps": []
       }
     ],
-    "desktopThemesCheckedAt": "63af5b3bd3338c75a9d95a75c336c16b8a9d5a3a"
+    "desktopThemesCheckedAt": "d47af74d1d0e53ae977b9a72cedbf4e6b2943970"
   },
   {
     "repoUrl": "https://github.com/neverblinks/backdrops",
@@ -1692,7 +1692,8 @@
         "window": "dark",
         "switchSteps": []
       }
-    ]
+    ],
+    "desktopThemesCheckedAt": "4049f4981aa36fe8104d25da780add782f71ca2d"
   },
   {
     "repoUrl": "https://github.com/ArtemKudriaC/kindling",
