@@ -70,7 +70,7 @@
     "lucide-react": "1.89.0",
     "postgres": "4.3.0",
     "posthog-js": "1.458.5",
-    "posthog-node": "5.70.0",
+    "posthog-node": "6.10.1",
     "radix-ui": "1.8.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",

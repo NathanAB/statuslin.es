@@ -112,7 +112,10 @@ export function captureServerException(error: unknown, ctx?: ServerErrorContext)
     const client = getPostHogClient()
     if (!client) return
     if (!markCapturedOnce(error)) return
-    client.captureException(error, ctx?.distinctId ?? 'server', serverErrorProperties(ctx))
+    client.captureException(error, {
+      distinctId: ctx?.distinctId ?? 'server',
+      properties: serverErrorProperties(ctx),
+    })
   } catch {
     // error reporting must never throw — swallow
   }

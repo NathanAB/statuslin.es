@@ -41,22 +41,20 @@ describe('captureServerException', () => {
     const err = new Error('boom')
     captureServerException(err, { source: 'render-drain' })
     expect(captureException).toHaveBeenCalledTimes(1)
-    expect(captureException).toHaveBeenCalledWith(
-      err,
-      'server',
-      expect.objectContaining({ serverException: true, source: 'render-drain' }),
-    )
+    expect(captureException).toHaveBeenCalledWith(err, {
+      distinctId: 'server',
+      properties: expect.objectContaining({ serverException: true, source: 'render-drain' }),
+    })
   })
 
   it('skips person processing for the default "server" distinctId', async () => {
     process.env[TOKEN] = 'phc_test'
     const { captureServerException } = await import('@/lib/posthog-server')
     captureServerException(new Error('boom'))
-    expect(captureException).toHaveBeenCalledWith(
-      expect.any(Error),
-      'server',
-      expect.objectContaining({ $process_person_profile: false }),
-    )
+    expect(captureException).toHaveBeenCalledWith(expect.any(Error), {
+      distinctId: 'server',
+      properties: expect.objectContaining({ $process_person_profile: false }),
+    })
   })
 
   it('uses the provided distinctId, keeping person processing, when one is given', async () => {
@@ -64,8 +62,13 @@ describe('captureServerException', () => {
     const { captureServerException } = await import('@/lib/posthog-server')
     const err = new Error('x')
     captureServerException(err, { distinctId: 'user-123' })
-    expect(captureException).toHaveBeenCalledWith(err, 'user-123', expect.any(Object))
-    expect(captureException.mock.calls[0]?.[2]).not.toHaveProperty('$process_person_profile')
+    expect(captureException).toHaveBeenCalledWith(err, {
+      distinctId: 'user-123',
+      properties: expect.any(Object),
+    })
+    expect(captureException.mock.calls[0]?.[1].properties).not.toHaveProperty(
+      '$process_person_profile',
+    )
   })
 
   it('merges allowlisted properties from context', async () => {
@@ -73,16 +76,15 @@ describe('captureServerException', () => {
     const { captureServerException } = await import('@/lib/posthog-server')
     const err = new Error('x')
     captureServerException(err, { source: 'ssr', properties: { path: '/c/foo', status: 500 } })
-    expect(captureException).toHaveBeenCalledWith(
-      err,
-      'server',
-      expect.objectContaining({
+    expect(captureException).toHaveBeenCalledWith(err, {
+      distinctId: 'server',
+      properties: expect.objectContaining({
         serverException: true,
         source: 'ssr',
         path: '/c/foo',
         status: 500,
       }),
-    )
+    })
   })
 
   it('never throws even when the client errors (fail-soft)', async () => {
