@@ -62,8 +62,3 @@ Community gallery of Claude Code status lines, mods, and themes — browse real 
 - **Front-end rules, tokens & `src/ui/` catalog:** `docs/frontend-guidelines.md`
 - **Deploy, R2 migration (`0053`–`0055`), secrets (`secrets:push`, `with-env`), mods, Desktop previews, takedowns & alerts:** `docs/deploy.md`
 - **Claude Code claims in guides/FAQs:** `docs/guide-claims.md` (recheck monthly / on relevant releases; bump `*_DATES.modified`)
-
-## Workflow & Tracking
-
-- **Plan with Matt Pocock, build with pstack:** Start from `~/.agents/skills/ask-matt/SKILL.md` (ask the human for user-invoked steps); load `/poteto-mode` when implementing. This file wins on conflict.
-- **Issues & domain docs:** GitHub Issues on `NathanAB/statuslin.es` via `gh` (`docs/agents/issue-tracker.md`, labels in `docs/agents/triage-labels.md`), `GLOSSARY.md`, `docs/adr/`, `docs/agents/domain.md`.
