@@ -7,7 +7,7 @@ Same Docker image, three environments; only env values differ. Validate on stagi
 | | Local | Staging | Production |
 | --- | --- | --- | --- |
 | Runs on | your machine | Fly app `statuslines-staging` (`fly.staging.toml`) | Fly app `statuslines` (`fly.toml`) |
-| Machine size | — | `shared-cpu-1x` / 512MB, `min_machines_running = 0` | `shared-cpu-2x` / 2GB, `min_machines_running = 1` (`fly scale count web=N`) |
+| Machine size | — | `shared-cpu-1x` / 512MB, `min_machines_running = 0` | `shared-cpu-1x` / 1GB, `min_machines_running = 1` (`fly scale count web=N`) |
 | Database | local Docker Postgres (`5433`) | Neon `staging` branch | Neon `production` branch |
 | Domain / `BETTER_AUTH_URL` | `http://localhost:3100` | `https://staging.statuslin.es` | `https://statuslin.es` |
 | Secrets | `.env.local` (gitignored) | Fly secret store (from `.env.staging`) | Fly secret store (from `.env.production`) |
@@ -187,9 +187,9 @@ After editing `inputSteps` or `terminal`, run `import:mods` then `render:mods --
 
 We track upstream releases automatically (ADR 0009):
 - `bun run updates:mods` checks curated pins against default-branch heads (moves pin when `plugin.json` `version` changes; needs `GITHUB_TOKEN`).
-- `bun run updates:mods:pr` opens/updates the weekly PR (`chore(mods): re-pin curated mods to their new releases` on `mods/updates`) with an advisory `claude -p` diff review (no tools/MCP/tokens; never decides).
+- `bun run updates:mods:pr` opens/updates the scheduled PR (`chore(mods): re-pin curated mods to their new releases` on `mods/updates`) with an advisory `claude -p` diff review (no tools/MCP/tokens; never decides).
 
-**Weekly launchd agent** (clone outside `~/Documents`, `~/Desktop`, `~/Downloads`; log at `~/Library/Logs/statuslines-mod-updates.log`):
+**Monthly launchd agent** (1st of each month at 09:00; clone outside `~/Documents`, `~/Desktop`, `~/Downloads`; log at `~/Library/Logs/statuslines-mod-updates.log`):
 ```sh
 DIR=~/.local/share/statuslines-mod-updates
 git clone https://github.com/NathanAB/statuslin.es.git "$DIR"
@@ -206,7 +206,7 @@ cat > ~/Library/LaunchAgents/es.statuslin.mod-updates.plist <<PLIST
     <key>PATH</key><string>$HOME/.bun/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>StartCalendarInterval</key><dict>
-    <key>Weekday</key><integer>1</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>0</integer>
+    <key>Day</key><integer>1</integer><key>Hour</key><integer>9</integer><key>Minute</key><integer>0</integer>
   </dict>
   <key>StandardOutPath</key><string>$HOME/Library/Logs/statuslines-mod-updates.log</string>
   <key>StandardErrorPath</key><string>$HOME/Library/Logs/statuslines-mod-updates.log</string>
