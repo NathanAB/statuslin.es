@@ -4,6 +4,8 @@ import type { AnalysisSandbox } from '@/render/mods/desktop/desktop-sandbox'
 import { SIGNATURE_CELLS } from '@/render/mods/desktop/imagemagick'
 import {
   PANE_BORDER_GREY,
+  PANE_CHAT_LEFT,
+  PROMPT_BORDER_COLUMNS,
   PROMPT_BORDER_GREY,
   PROMPT_BOX,
   PROMPT_TEXT,
@@ -39,40 +41,47 @@ function profile(...runs: [number, number][]): string {
 type Grey = [mean: number, deviation: number]
 const PAGE: Grey = [25 / 255, 0]
 
-const layoutProbes = (probes: {
-  prompt: Grey
-  besidePane: Grey
+/** What the layout reads: the pane border and scrollbar foot probes, and the prompt border columns. */
+interface Layout {
   pane: Grey
   scrollbarFoot: Grey
-}) =>
-  `${[probes.prompt, probes.besidePane, probes.pane, probes.scrollbarFoot].map((g) => g.join(' ')).join('\n')}\n`
+  /** The CSS rows a prompt border fills, and its column. */
+  border: { x: number; rows: [number, number] }
+}
 
-const CHAT = layoutProbes({
-  prompt: [PROMPT_BORDER_GREY, 0],
-  besidePane: PAGE,
+const chatWithPromptUp = (shift: number): Layout => ({
   pane: [0.3, 0.2],
   scrollbarFoot: PAGE,
+  border: { x: PROMPT_BOX.x, rows: [830 - shift, 845 - shift] },
 })
-const SCROLLED_CHAT = layoutProbes({
-  prompt: [PROMPT_BORDER_GREY, 0],
-  besidePane: PAGE,
-  pane: [0.3, 0.2],
-  scrollbarFoot: [50 / 255, 0.1],
-})
-const PANE = layoutProbes({
-  prompt: [0.1, 0.05],
-  besidePane: [PROMPT_BORDER_GREY, 0],
+const CHAT = chatWithPromptUp(0)
+const SCROLLED_CHAT: Layout = { ...CHAT, scrollbarFoot: [50 / 255, 0.1] }
+const PANE: Layout = {
   pane: [PANE_BORDER_GREY, 0],
   scrollbarFoot: PAGE,
-})
+  border: { x: PANE_CHAT_LEFT, rows: [830, 845] },
+}
+
+/** What a layout read prints: a border column's device pixels, or the two probes. */
+function layoutFor(command: string, { pane, scrollbarFoot, border }: Layout): string {
+  if (!command.includes('od -An')) return `${pane.join(' ')}\n${scrollbarFoot.join(' ')}\n`
+  const { y: top, height } = PROMPT_BORDER_COLUMNS.prompt
+  const here = command.includes(`+${border.x * SCALE}+${top * SCALE} `)
+  const [from, to] = border.rows
+  const pixels = Array.from({ length: height * SCALE * SCALE }, (_, i) => {
+    const y = top + Math.floor(i / (SCALE * SCALE))
+    return here && y >= from && y <= to ? PROMPT_BORDER_GREY * 255 : 25
+  })
+  return ` ${pixels.join(' ')}\n`
+}
 const BAND = '1 1536x80+333+1551'
 const SAME = '0 0x0+2202+1802'
 const BAND_ROWS: [number, number] = [775, 814]
 const PROMPT_ROWS: [number, number] = [PROMPT_BOX.y, PROMPT_BOX.y + 39]
 
 interface FakeShots {
-  baseline?: string
-  shot?: string
+  baseline?: Layout
+  shot?: Layout
   compare?: string
   /** Where the shot differs from the baseline: the comparison answers with what its masks leave. */
   changes?: Rect[]
@@ -155,7 +164,10 @@ function regionComparisonOf(region: RegExpExecArray, changes: readonly Rect[]): 
 
 /** What a comparison command prints; null for any other command. */
 function comparisonFor(command: string, opts: FakeShots): string | null {
-  const region = /-crop (\d+)x(\d+)\+(\d+)\+(\d+) \+repage -compose difference/.exec(command)
+  const region =
+    /-crop (\d+)x(\d+)\+(\d+)\+(\d+) \+repage \\\) -compose difference -composite -colorspace/.exec(
+      command,
+    )
   if (region) return regionComparisonOf(region, opts.changes ?? [])
   if (!command.includes('-compose difference -composite -compose over')) return null
   return opts.changes ? comparisonOf(command, opts.changes) : (opts.compare ?? SAME)
@@ -174,10 +186,11 @@ function fakeAnalysis(opts: FakeShots) {
       const answer = (stdout: string) => ({ exitCode: 0, stdout, stderr: '' })
       const comparison = comparisonFor(command, opts)
       if (comparison) return answer(comparison)
+      const layout = command.includes('baseline.png') ? opts.baseline : opts.shot
+      if (/-crop 2x\d+\+/.test(command)) return answer(layoutFor(command, layout ?? CHAT))
       if (command.includes('od -An')) return answer(profileFor(command, opts))
       if (command.includes('| base64')) return answer(signaturesFor(command, opts))
-      const layout = command.includes('baseline.png') ? opts.baseline : opts.shot
-      return answer(layout ?? CHAT)
+      throw new Error(`unexpected command: ${command}`)
     },
     readPng: async (command) => {
       ran.push(command)
@@ -657,6 +670,151 @@ describe('analyseShot', () => {
 
     expect(result).toMatchObject({ kind: 'shot', card: { width: 571, height: 370 - 85 } })
     expect(ran.some((c) => c.includes('-crop 1142x570+1058+170'))).toBe(true)
+  })
+
+  // Measured on Desktop 19.39161.1: a one-line PromptHint moves the prompt box up 25 rows.
+  describe('with a hint under the toolbar, which moves the prompt box up', () => {
+    const TURN: [number, number] = [633, 647]
+    const BOX: [number, number] = [791, 834]
+    const TOOLBAR: [number, number] = [848, 862]
+    const HINT: [number, number] = [873, 892]
+    const chat = profile(TURN, BOX, TOOLBAR, HINT)
+    const HINT_SHOT: FakeShots = {
+      shot: chatWithPromptUp(25),
+      changes: [{ x: 166, y: 791, width: 768, height: 101 }],
+      content: chat,
+      cropContent: chat,
+      plate: profile([798, 828]),
+      shotRows: [
+        [...TURN, 2],
+        [...BOX, 4],
+        [...TOOLBAR, 5],
+        [...HINT, 1],
+      ],
+      // The unmoved box's rows 816 to 834 look the same as the moved one's.
+      baselineRows: [
+        [...TURN, 2],
+        [816, 859, 4],
+        [873, 887, 5],
+      ],
+    }
+    const analyse = (shots: FakeShots, typedSlashCommand = false) => {
+      const fake = fakeAnalysis(shots)
+      const request = { shot: SHOT, baseline: BASELINE, typedSteps: true, typedSlashCommand }
+      return { ...fake, result: analyseShot(fake.analysis, request) }
+    }
+
+    it('crops and cards the whole prompt box, toolbar and hint, leaving out the unchanged chat', async () => {
+      const { result, ran } = analyse(HINT_SHOT)
+
+      expect(await result).toMatchObject({
+        kind: 'shot',
+        width: 784,
+        height: 117,
+        card: { width: 784, height: 117 },
+      })
+      expect(ran.some((c) => c.includes('-chop'))).toBe(false)
+    })
+
+    it('leaves out a changed turn far above it', async () => {
+      const { result } = analyse({
+        ...HINT_SHOT,
+        changes: [...STEP_TURNS, { x: 166, y: 791, width: 768, height: 101 }],
+      })
+
+      expect(await result).toMatchObject({ kind: 'shot', height: 117 })
+    })
+
+    it('keeps the band above it', async () => {
+      const band: [number, number] = [721, 776]
+      const { result } = analyse({
+        ...HINT_SHOT,
+        changes: [{ x: 166, y: 721, width: 768, height: 171 }],
+        content: profile(TURN, band, BOX, TOOLBAR, HINT),
+        plate: profile(band, [798, 828]),
+        shotRows: [...(HINT_SHOT.shotRows ?? []), [...band, 3]],
+      })
+
+      expect(await result).toMatchObject({
+        kind: 'shot',
+        height: 900 - (721 - 8),
+        card: { height: 900 - (721 - 6) },
+      })
+    })
+
+    it('leaves out a sent slash command that moved up with the box', async () => {
+      const bubble: [number, number] = [575, 605]
+      const { result } = analyse(
+        {
+          ...HINT_SHOT,
+          shot: chatWithPromptUp(50),
+          changes: [
+            { x: 864, y: 575, width: 70, height: 81 },
+            { x: 166, y: 766, width: 768, height: 126 },
+          ],
+          content: profile(bubble, [766, 809], [823, 837], [848, 892]),
+          plate: profile([773, 803]),
+          shotRows: [
+            [...bubble, 6],
+            [766, 809, 4],
+            [823, 837, 5],
+            [848, 892, 1],
+          ],
+          baselineRows: [
+            [625, 655, 7],
+            [816, 859, 4],
+          ],
+          bubbles: [bubble],
+          baselineBubbles: [[625, 655]],
+        },
+        true,
+      )
+
+      expect(await result).toMatchObject({ kind: 'shot', height: 900 - (766 - 8) })
+    })
+
+    it("compares the draft with the baseline's where each box is", async () => {
+      const { result, ran } = analyse(HINT_SHOT)
+      await result
+
+      const compared = ran.find((c) => c.includes('+repage \\) -compose difference -composite'))
+      const at = (y: number) => `-crop 1528x80+336+${y * SCALE} `
+      expect(compared).toContain(at(PROMPT_TEXT.y))
+      expect(compared).toContain(at(PROMPT_TEXT.y - 25))
+    })
+  })
+
+  // Measured on Desktop 19.39161.1, where 14 rows separate cache-tax's plate from the prompt box.
+  it("finds a band as far above the prompt box as Desktop's rounder corners leave it", async () => {
+    const band: [number, number] = [746, 801]
+    const { analysis } = fakeAnalysis({
+      changes: [...STEP_TURNS, { x: 166, y: 740, width: 768, height: 68 }],
+      content: profile([275, 433], [740, 807], PROMPT_ROWS),
+      plate: profile(band, [823, 853]),
+      shotRows: [[740, 807, 1]],
+    })
+
+    const result = await analyseShot(analysis, {
+      shot: SHOT,
+      baseline: BASELINE,
+      typedSteps: true,
+      typedSlashCommand: false,
+    })
+
+    expect(result).toMatchObject({ kind: 'shot', card: { height: PROMPT_BOX.y - (746 - 6) } })
+  })
+
+  it('refuses a baseline whose prompt box moved, as after a Desktop upgrade', async () => {
+    const { analysis } = fakeAnalysis({ baseline: chatWithPromptUp(25) })
+
+    await expect(
+      analyseShot(analysis, {
+        shot: SHOT,
+        baseline: BASELINE,
+        typedSteps: false,
+        typedSlashCommand: false,
+      }),
+    ).rejects.toThrow(/screen\.ts/)
   })
 
   it('refuses a baseline that shows a pane', async () => {

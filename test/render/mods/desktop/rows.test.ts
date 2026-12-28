@@ -49,6 +49,15 @@ describe('bandAbovePrompt', () => {
     expect(bandAbovePrompt(profile, PROMPT_TOP)).toBeNull()
   })
 
+  // Measured on Desktop 19.39161.1: cache-tax's band reads from 746 to 801 over a prompt box at 816.
+  it("finds a band 14 rows above the prompt box, as Desktop's rounder corners leave it", () => {
+    expect(bandAbovePrompt(rows([746, 801, 1]), PROMPT_BOX.y)).toEqual({ top: 746, bottom: 801 })
+  })
+
+  it('does not take the last chat element, 27 rows up, for a band', () => {
+    expect(bandAbovePrompt(rows([740, PROMPT_BOX.y - 28, 1]), PROMPT_BOX.y)).toBeNull()
+  })
+
   it('ignores a sliver too thin to be a band', () => {
     expect(bandAbovePrompt(rows([812, 814, 1]), PROMPT_TOP)).toBeNull()
   })
@@ -58,21 +67,43 @@ describe('bandAbovePrompt', () => {
 // draft that wrapped to two lines from 801, both down to 853.
 describe('promptTop', () => {
   it('is the prompt box top when the draft fits on one line', () => {
-    expect(promptTop(rows([822, 853, 1]))).toBe(PROMPT_BOX.y)
+    expect(promptTop(rows([822, 853, 1]), PROMPT_BOX)).toBe(PROMPT_BOX.y)
   })
 
   it('moves up with the box when a draft wraps to more lines', () => {
-    expect(promptTop(rows([801, 853, 1]))).toBe(PROMPT_BOX.y - 21)
+    expect(promptTop(rows([801, 853, 1]), PROMPT_BOX)).toBe(PROMPT_BOX.y - 21)
   })
 
   it('stays at the prompt box top when no box reads in the plate', () => {
-    expect(promptTop(rows())).toBe(PROMPT_BOX.y)
+    expect(promptTop(rows(), PROMPT_BOX)).toBe(PROMPT_BOX.y)
+  })
+
+  // Measured on Desktop 19.39161.1: a one-line PromptHint moves the box from 816 to 791.
+  describe('with the box moved up by a hint', () => {
+    const moved = { ...PROMPT_BOX, y: PROMPT_BOX.y - 25 }
+
+    it('is the moved top when the draft fits on one line', () => {
+      expect(promptTop(rows([798, 828, 1]), moved)).toBe(moved.y)
+    })
+
+    it('moves up further when the draft wraps', () => {
+      expect(promptTop(rows([776, 828, 1]), moved)).toBe(770)
+    })
+
+    it('lets the band above it be found', () => {
+      const profile = rows([721, 776, 1], [798, 828, 1])
+
+      expect(bandAbovePrompt(profile, promptTop(profile, moved))).toEqual({ top: 721, bottom: 776 })
+    })
   })
 
   it('lets the band above a two-line draft be found', () => {
     const profile = rows([747, 786, 1], [801, 853, 1])
 
-    expect(bandAbovePrompt(profile, promptTop(profile))).toEqual({ top: 747, bottom: 786 })
+    expect(bandAbovePrompt(profile, promptTop(profile, PROMPT_BOX))).toEqual({
+      top: 747,
+      bottom: 786,
+    })
   })
 })
 

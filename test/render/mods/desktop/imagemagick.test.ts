@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   changedBoxCommand,
+  changedInRegionCommand,
   croppedPngCommand,
+  greyRowsCommand,
   parseChangedBox,
+  parseGreyRows,
   parsePrintedPng,
   parseProbes,
   parseRowProfile,
@@ -93,6 +96,44 @@ describe('rowProfileCommand', () => {
 
     expect(command).toContain(
       '\\( -clone 0 -crop 6x1800+336+0 +repage \\) \\( -clone 0 -crop 6x1800+1858+0 +repage \\) -delete 0 +append',
+    )
+  })
+})
+
+describe('greyRowsCommand', () => {
+  it('prints every device pixel of a region as one grey byte, reading the shot as a PNG only', () => {
+    expect(greyRowsCommand('/tmp/final.png', { x: 166, y: 730, width: 1, height: 130 })).toBe(
+      "set -o pipefail; convert 'png:/tmp/final.png[0]' -crop 2x260+332+1460 +repage -colorspace Gray -depth 8 gray:- | od -An -v -tu1",
+    )
+  })
+})
+
+describe('parseGreyRows', () => {
+  it("groups the device pixels by CSS row, so a row's texture still shows", () => {
+    expect(parseGreyRows(' 0 255 51 0\n 255 255 255 255\n', { width: 1, height: 2 })).toEqual([
+      [0, 1, 0.2, 0],
+      [1, 1, 1, 1],
+    ])
+  })
+
+  it.each([
+    ['too few pixels', ' 0 255 51\n'],
+    ['too many pixels', ' 0 255 51 0 0\n'],
+    ['a value past a byte', ' 0 256 0 0\n'],
+    ['a stray word', ' 0 x 0 0\n'],
+  ])('refuses %s', (_name, stdout) => {
+    expect(() => parseGreyRows(stdout, { width: 1, height: 1 })).toThrow(/grey pixels/)
+  })
+})
+
+describe('changedInRegionCommand', () => {
+  it("compares the baseline's region with one of the same size elsewhere in the shot", () => {
+    const region = { x: 10, y: 20, width: 30, height: 4 }
+
+    expect(
+      changedInRegionCommand('/tmp/a.png', '/tmp/b.png', region, { ...region, y: 15 }),
+    ).toContain(
+      "convert \\( 'png:/tmp/a.png[0]' -crop 60x8+20+40 +repage \\) \\( 'png:/tmp/b.png[0]' -crop 60x8+20+30 +repage \\) -compose difference -composite",
     )
   })
 })

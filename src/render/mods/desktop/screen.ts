@@ -171,25 +171,39 @@ export const CARD_MAX_HEIGHT = 150
  */
 export const PANE_CARD_MAX_HEIGHT = 290
 
+/** The rows of a one-line prompt box's left border between its rounded corners: flat grey. */
+export const PROMPT_BORDER_ROWS = { top: PROMPT_BOX.y + 14, bottom: PROMPT_BOX.y + 29 }
 /**
- * One-pixel columns that are a border's flat grey only in one layout: the prompt box's left border
- * with no pane, the prompt box's left border beside a pane, and the pane's left border.
+ * The most rows a mod's PromptHint can move the prompt box up: Desktop draws the hint under the
+ * toolbar, on the window's bottom, and 25 rows is one line of it.
  */
-export const BORDER_PROBES = {
-  prompt: { x: PROMPT_BOX.x, y: PROMPT_BOX.y + 14, width: 1, height: 14 },
-  promptBesidePane: { x: PANE_CHAT_LEFT, y: PROMPT_BOX.y + 14, width: 1, height: 14 },
-  pane: { x: PANE.x, y: 200, width: 1, height: 400 },
-} satisfies Record<string, Rect>
+export const PROMPT_SHIFT_MAX = 100
+
+const promptBorderColumn = (x: number): Rect => {
+  const y = PROMPT_BORDER_ROWS.top - PROMPT_SHIFT_MAX
+  return { x, y, width: 1, height: PROMPT_BOX.y + PROMPT_BOX.height - y }
+}
+/**
+ * One-pixel columns the prompt box's left border runs down, over every row a hint can move it to:
+ * with no pane, and beside a pane.
+ */
+export const PROMPT_BORDER_COLUMNS = {
+  prompt: promptBorderColumn(PROMPT_BOX.x),
+  promptBesidePane: promptBorderColumn(PANE_CHAT_LEFT),
+}
+/** A one-pixel column that is the pane's left border, a flat grey, only while a pane is open. */
+export const PANE_BORDER: Rect = { x: PANE.x, y: 200, width: 1, height: 400 }
 
 /**
  * One-pixel columns at a plugin pane's left border and the page just left of it: probed during a
  * session to see whether a mod already opened a pane in place of session details.
  */
 export const PANE_EDGE_PROBES = {
-  border: BORDER_PROBES.pane,
-  page: { ...BORDER_PROBES.pane, x: PANE.x - CROP_MARGIN },
+  border: PANE_BORDER,
+  page: { ...PANE_BORDER, x: PANE.x - CROP_MARGIN },
 } satisfies { border: Rect; page: Rect }
 
+const PROMPT_EDGE: Rect = { x: PROMPT_BOX.x, y: PROMPT_BORDER_ROWS.top, width: 1, height: 14 }
 /**
  * One-pixel columns of Desktop's own window with no pane open: where the prompt box's left border
  * can be, and the page just left of it. The dark window draws the border at x=166 and the light one
@@ -198,8 +212,8 @@ export const PANE_EDGE_PROBES = {
  * all, so only Desktop's own window is read here.
  */
 export const PROMPT_EDGE_PROBES = {
-  edges: [{ ...BORDER_PROBES.prompt, x: PROMPT_BOX.x - 1 }, BORDER_PROBES.prompt],
-  page: { ...BORDER_PROBES.prompt, x: PROMPT_BOX.x - CROP_MARGIN },
+  edges: [{ ...PROMPT_EDGE, x: PROMPT_BOX.x - 1 }, PROMPT_EDGE],
+  page: { ...PROMPT_EDGE, x: PROMPT_BOX.x - CROP_MARGIN },
 } satisfies { edges: Rect[]; page: Rect }
 
 /** Grey level (0..1) of Desktop's page background in dark theme, around the chat. */

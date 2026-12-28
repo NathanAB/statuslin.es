@@ -92,10 +92,20 @@ export function changedBoxCommand(baseline: string, shot: string, masks: readonl
   ].join(' ')
 }
 
-/** Prints, as changedBoxCommand does, whether the shots differ inside `region`, the box relative to it. */
-export function changedInRegionCommand(baseline: string, shot: string, region: Rect): string {
+/**
+ * Prints, as changedBoxCommand does, whether the baseline's `region` differs from the shot's
+ * `shotRegion`, one of the same size: the box is relative to them.
+ */
+export function changedInRegionCommand(
+  baseline: string,
+  shot: string,
+  region: Rect,
+  shotRegion: Rect,
+): string {
+  const cropOf = (path: string, rect: Rect) =>
+    `\\( ${pngInput(path)} -crop ${geometry(rect)} +repage \\)`
   return [
-    `convert ${pngInput(baseline)} ${pngInput(shot)} -crop ${geometry(region)} +repage`,
+    `convert ${cropOf(baseline, region)} ${cropOf(shot, shotRegion)}`,
     '-compose difference -composite',
     DIFFERENCE_BOX,
   ].join(' ')
@@ -129,15 +139,38 @@ export function rowProfileCommand(
 
 const BYTE = /^\d{1,3}$/
 
-export function parseRowProfile(stdout: string, rows: number): number[] {
+/** `count` bytes as od prints them, each as a share of 255. */
+function parseBytes(stdout: string, count: number, what: string): number[] {
   const values = stdout.split(/\s+/).filter((v) => v !== '')
-  if (values.length !== rows)
-    throw new Error(`expected a ${rows}-row row profile, got ${values.length}`)
+  if (values.length !== count) throw new Error(`expected ${count} ${what}, got ${values.length}`)
   return values.map((value) => {
     const byte = Number(value)
-    if (!BYTE.test(value) || byte > 255) throw new Error('unreadable row profile')
+    if (!BYTE.test(value) || byte > 255) throw new Error(`unreadable ${what}`)
     return byte / 255
   })
+}
+
+export const parseRowProfile = (stdout: string, rows: number): number[] =>
+  parseBytes(stdout, rows, 'row profile rows')
+
+/** Every device pixel of `region` as one grey byte, row by row. */
+export function greyRowsCommand(path: string, region: Rect): string {
+  return [
+    `set -o pipefail; convert ${pngInput(path)} -crop ${geometry(region)} +repage`,
+    '-colorspace Gray -depth 8 gray:- | od -An -v -tu1',
+  ].join(' ')
+}
+
+/** For each CSS row of a region, the grey (0..1) of every device pixel in it. */
+export type GreyRows = readonly (readonly number[])[]
+
+export function parseGreyRows(
+  stdout: string,
+  { width, height }: { width: number; height: number },
+): GreyRows {
+  const perRow = width * SCALE * SCALE
+  const pixels = parseBytes(stdout, height * perRow, 'grey pixels')
+  return Array.from({ length: height }, (_, y) => pixels.slice(y * perRow, (y + 1) * perRow))
 }
 
 const CHANGED_BOX = /^([01]) (\d+)x(\d+)\+(\d+)\+(\d+)$/

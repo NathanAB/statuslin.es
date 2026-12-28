@@ -5,8 +5,10 @@ import {
   CARD_MAX_HEIGHT,
   CONTENT,
   PANE_BORDER_GREY,
+  PROMPT_BORDER_COLUMNS,
   PROMPT_BORDER_GREY,
   PROMPT_BOX,
+  PROMPT_SHIFT_MAX,
   SCROLL_GUTTER,
   WINDOW,
 } from '@/render/mods/desktop/screen'
@@ -37,6 +39,7 @@ describe('frameChat', () => {
       changed: BAND,
       rows: BAND_ROWS,
       plate: BAND_PLATE,
+      promptBox: PROMPT_BOX,
       restylesPrompt: false,
       scrolled: false,
     })
@@ -51,6 +54,7 @@ describe('frameChat', () => {
       changed: BAND,
       rows: BAND_ROWS,
       plate: BAND_PLATE,
+      promptBox: PROMPT_BOX,
       restylesPrompt: false,
       scrolled: false,
     })
@@ -68,6 +72,7 @@ describe('frameChat', () => {
       changed,
       rows: content,
       plate: rows([732, 812, 1]),
+      promptBox: PROMPT_BOX,
       restylesPrompt: false,
       scrolled: false,
     })
@@ -83,6 +88,7 @@ describe('frameChat', () => {
       changed,
       rows: profile,
       plate: plateOf(profile),
+      promptBox: PROMPT_BOX,
       restylesPrompt: false,
       scrolled: false,
     })
@@ -98,6 +104,7 @@ describe('frameChat', () => {
       changed,
       rows: profile,
       plate: plateOf(profile),
+      promptBox: PROMPT_BOX,
       restylesPrompt: false,
       scrolled: false,
     })
@@ -105,6 +112,25 @@ describe('frameChat', () => {
     expect(frame).toMatchObject({
       card: { ...COLUMN, y: PROMPT_BOX.y - 8, height: CONTENT.bottom - (PROMPT_BOX.y - 8) },
     })
+  })
+
+  // Measured on Desktop 19.39161.1: a one-line PromptHint moves the prompt box up 25 rows.
+  it('cards the prompt box a hint under the toolbar moved up, down through the hint', () => {
+    const promptBox = { ...PROMPT_BOX, y: PROMPT_BOX.y - 25 }
+    const box: [number, number, number] = [791, 834, 1]
+    const profile = rows(box, [848, 862, 0.2], [873, 892, 0.2])
+
+    const frame = frameChat({
+      changed: { x: 166, y: 791, width: 768, height: 101 },
+      rows: profile,
+      plate: rows([798, 828, 1]),
+      promptBox,
+      restylesPrompt: false,
+      scrolled: false,
+    })
+
+    const crop = { ...COLUMN, y: 783, height: 117 }
+    expect(frame).toEqual({ rect: crop, card: crop })
   })
 
   it('cards the band, prompt box and toolbar when the mod draws both', () => {
@@ -115,6 +141,7 @@ describe('frameChat', () => {
       changed,
       rows: profile,
       plate: plateOf(profile),
+      promptBox: PROMPT_BOX,
       restylesPrompt: false,
       scrolled: false,
     })
@@ -127,6 +154,7 @@ describe('frameChat', () => {
       changed: BAND,
       rows: BAND_ROWS,
       plate: BAND_PLATE,
+      promptBox: PROMPT_BOX,
       restylesPrompt: true,
       scrolled: false,
     })
@@ -142,6 +170,7 @@ describe('frameChat', () => {
       changed,
       rows: profile,
       plate: plateOf(profile),
+      promptBox: PROMPT_BOX,
       restylesPrompt: true,
       scrolled: false,
     })
@@ -159,6 +188,7 @@ describe('frameChat', () => {
       changed,
       rows: profile,
       plate: plateOf(profile),
+      promptBox: PROMPT_BOX,
       restylesPrompt: false,
       scrolled: false,
     })
@@ -174,6 +204,7 @@ describe('frameChat', () => {
       changed,
       rows: profile,
       plate: plateOf(profile),
+      promptBox: PROMPT_BOX,
       restylesPrompt: false,
       scrolled: false,
     })
@@ -190,6 +221,7 @@ describe('frameChat', () => {
       changed,
       rows: profile,
       plate: plateOf(profile),
+      promptBox: PROMPT_BOX,
       restylesPrompt: false,
       scrolled: true,
     })
@@ -204,6 +236,7 @@ describe('frameChat', () => {
       changed: toast,
       rows: rows(),
       plate: NO_PLATE,
+      promptBox: PROMPT_BOX,
       restylesPrompt: false,
       scrolled: false,
     })
@@ -220,6 +253,7 @@ describe('frameChat', () => {
       changed,
       rows: BAND_ROWS,
       plate: BAND_PLATE,
+      promptBox: PROMPT_BOX,
       restylesPrompt: false,
       scrolled: false,
     })
@@ -234,6 +268,7 @@ describe('frameChat', () => {
       changed: everything,
       rows: rows(),
       plate: NO_PLATE,
+      promptBox: PROMPT_BOX,
       restylesPrompt: false,
       scrolled: false,
     })
@@ -292,40 +327,85 @@ describe('framePane', () => {
 
 const grey = (mean: number, deviation = 0) => ({ mean, deviation })
 const BACKGROUND = 25 / 255
+/** A prompt border column's device pixels by CSS row: the border's grey on [from, to], page elsewhere. */
+const column = (from?: number, to?: number, border = [PROMPT_BORDER_GREY]) => {
+  const { y: top, height } = PROMPT_BORDER_COLUMNS.prompt
+  return Array.from({ length: height }, (_, i) => {
+    const y = top + i
+    return from !== undefined && to !== undefined && y >= from && y <= to ? border : [BACKGROUND]
+  })
+}
+const NO_BORDER = column()
+const NO_PANE = grey(0.3, 0.2)
 
 describe('readLayout', () => {
   it('sees the chat column alone when the prompt box border is where it is with no pane', () => {
     const layout = readLayout({
-      prompt: grey(PROMPT_BORDER_GREY),
-      promptBesidePane: grey(BACKGROUND),
-      pane: grey(0.3, 0.2),
+      prompt: column(830, 845),
+      promptBesidePane: NO_BORDER,
+      pane: NO_PANE,
     })
 
-    expect(layout).toBe('chat')
+    expect(layout).toEqual({ layout: 'chat', promptBox: PROMPT_BOX })
   })
 
-  it('sees a pane when its border and the narrowed prompt box border are both there', () => {
+  it.each([25, 50, PROMPT_SHIFT_MAX])('finds the prompt box a hint moved up %i rows', (shift) => {
     const layout = readLayout({
-      prompt: grey(0.1, 0.05),
-      promptBesidePane: grey(PROMPT_BORDER_GREY),
+      prompt: column(830 - shift, 845 - shift),
+      promptBesidePane: NO_BORDER,
+      pane: NO_PANE,
+    })
+
+    expect(layout).toEqual({
+      layout: 'chat',
+      promptBox: { ...PROMPT_BOX, y: PROMPT_BOX.y - shift },
+    })
+  })
+
+  it('does not take a box that grew upward with a wrapped draft for a moved one', () => {
+    const layout = readLayout({
+      prompt: column(809, 845),
+      promptBesidePane: NO_BORDER,
+      pane: NO_PANE,
+    })
+
+    expect(layout).toEqual({ layout: 'chat', promptBox: PROMPT_BOX })
+  })
+
+  it('reads the prompt box, not a border in the chat above it', () => {
+    const prompt = column(805, 820).map((row, i) =>
+      column(740, 770)[i]?.[0] === PROMPT_BORDER_GREY ? [PROMPT_BORDER_GREY] : row,
+    )
+
+    const layout = readLayout({ prompt, promptBesidePane: NO_BORDER, pane: NO_PANE })
+
+    expect(layout).toMatchObject({ promptBox: { y: PROMPT_BOX.y - 25 } })
+  })
+
+  it.each([0, 25])('sees a pane beside a prompt box moved up %i rows', (shift) => {
+    const layout = readLayout({
+      prompt: NO_BORDER,
+      promptBesidePane: column(830 - shift, 845 - shift),
       pane: grey(PANE_BORDER_GREY),
     })
 
-    expect(layout).toBe('pane')
+    expect(layout.layout).toBe('pane')
   })
 
-  it('refuses a shot that matches neither layout, as after a Desktop upgrade', () => {
-    const shot = { prompt: grey(BACKGROUND), promptBesidePane: grey(BACKGROUND), pane: grey(0) }
+  it.each([
+    ['has no border', NO_BORDER],
+    ['has a border too short for the prompt box', column(805, 815)],
+    ['has the prompt box lower than Desktop draws it', column(836, 851)],
+    ['has the prompt box higher than a hint moves it', column(730, 744)],
+    ['is textured', column(830, 845, [PROMPT_BORDER_GREY - 0.1, PROMPT_BORDER_GREY + 0.1])],
+  ])('refuses a shot whose prompt border column %s, as after a Desktop upgrade', (_, prompt) => {
+    const shot = { prompt, promptBesidePane: NO_BORDER, pane: NO_PANE }
 
     expect(() => readLayout(shot)).toThrow(/screen\.ts/)
   })
 
-  it('does not take a textured column for a border', () => {
-    const shot = {
-      prompt: grey(PROMPT_BORDER_GREY, 0.1),
-      promptBesidePane: grey(PROMPT_BORDER_GREY, 0.1),
-      pane: grey(PANE_BORDER_GREY, 0.1),
-    }
+  it('refuses a pane border with no prompt box beside it', () => {
+    const shot = { prompt: NO_BORDER, promptBesidePane: NO_BORDER, pane: grey(PANE_BORDER_GREY) }
 
     expect(() => readLayout(shot)).toThrow(/screen\.ts/)
   })
