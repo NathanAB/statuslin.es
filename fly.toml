@@ -5,8 +5,8 @@
 #
 # KEEP IN SYNC with fly.staging.toml by hand — Fly can't include one file from another.
 # [build], [processes], [http_service] internal_port/force_https, and [deploy] must match.
-# What differs on purpose: prod sizes web up (for a launch spike) and keeps it warm; staging runs
-# one small [[vm]] and scales web to zero.
+# What differs on purpose: prod gives web 1GB and keeps one machine warm; staging runs 512MB and
+# scales web to zero.
 app = "statuslines"
 primary_region = "iad"
 
@@ -36,10 +36,10 @@ primary_region = "iad"
 [deploy]
   release_command = "bun run src/db/migrate.ts"
 
-# Per-process machine sizing. Repeated-wave profiling reproduced transient gallery SSR peaks with
-# delayed collection, so shared-cpu-2x and 2GB give the public web process operational headroom
-# while that allocation pressure is reduced. Add horizontal headroom with `fly scale count web=N`.
+# Per-process machine sizing. Maintenance-mode footprint: shared-cpu-1x with 1GB clears the
+# ~850MB peak RSS observed on live production (512MB risks OOM under SSR spikes) at roughly half
+# the cost of shared-cpu-2x/2GB. Add horizontal headroom with `fly scale count web=N`.
 [[vm]]
   processes = ["web"]
-  size = "shared-cpu-2x"
-  memory = "2gb"
+  size = "shared-cpu-1x"
+  memory = "1gb"
