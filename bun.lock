@@ -39,7 +39,7 @@
       "devDependencies": {
         "@biomejs/biome": "2.6.11",
         "@electric-sql/pglite": "0.6.3",
-        "@posthog/rollup-plugin": "1.8.0",
+        "@posthog/rollup-plugin": "2.0.1",
         "@swc/core": "1.16.32",
         "@testing-library/react": "16.3.3",
         "@types/bun": "1.5.0",
@@ -286,11 +286,11 @@
 
     "@posthog/hog-windows-x64": ["@posthog/hog-windows-x64@1.2.2", "", { "os": "win32", "cpu": "x64" }, "sha512-i6JzSzkNVZeChyomBbgDv0DM6n3iHFD0JHj3RfFeHJ/gEGJXnOl6tcabqK5HIsGHThLJHeN+UyFW7uS61xlSaQ=="],
 
-    "@posthog/plugin-utils": ["@posthog/plugin-utils@2.2.1", "", { "dependencies": { "cross-spawn": "^7.0.6", "hog": "^1.0.0" } }, "sha512-bWLDfZr+epfl9xYOmYehCqP+r7enD/IcMmL2vpnGRfpX3Q9mBi9Zsp9SzTrhRAKWOHHV6gh3CfrtCvTMQOV7jA=="],
+    "@posthog/plugin-utils": ["@posthog/plugin-utils@3.0.0", "", { "dependencies": { "cross-spawn": "^7.0.6", "hog": "^1.0.0" } }, "sha512-ss9BgdiAmac8C+pwCkRcgfX74M+g1iGzVm5bSjEL9xDeI7Tr1UI30kJOQelos/P3adP9mgrliEVBKc9pLt+MKg=="],
 
     "@posthog/react": ["@posthog/react@1.11.3", "", { "peerDependencies": { "@types/react": ">=16.8.0", "posthog-js": ">=1.257.2", "react": ">=16.8.0" }, "optionalPeers": ["@types/react"] }, "sha512-YqvZb2y9jh/yW0ojUtAns0l4yHWqpu+5UeIBxZlXpyGuWlh8M4siXRMtqhEh1BKfqp6Sq2usdsQCuoUzx1QFWQ=="],
 
-    "@posthog/rollup-plugin": ["@posthog/rollup-plugin@1.8.0", "", { "dependencies": { "@posthog/plugin-utils": "^2.2.0", "hog": "^1.0.0", "magic-string": "^0.30.17" }, "peerDependencies": { "rollup": ">= 4.0.0" } }, "sha512-3gdu1ecltr9hfFVkj+tL360D7rOL9TNTzamSeEiNUg9nAc8VcqAWNvNGnZuqOE8HQSfXbCDjHMhOtebd0+9mMQ=="],
+    "@posthog/rollup-plugin": ["@posthog/rollup-plugin@2.0.1", "", { "dependencies": { "@posthog/plugin-utils": "^3.0.0", "magic-string": "^0.30.17" }, "peerDependencies": { "rollup": ">= 4.0.0" } }, "sha512-lwbC4jL+9sJfzthVcLYYc+8I3N1YRq5gQfd0/ccCWMTW3heSD700iZ8fKredpXKZdaL9okO9PKc5P1e8D85RlA=="],
 
     "@posthog/types": ["@posthog/types@1.430.2", "", {}, "sha512-lArG9BNKELOS0nf2POs5muxeouUjc8ZkLx/Dy5dVk0dLoL5v8UygaySyGfMdTlw9GsbLRspNVw+0Ctz86rYwCA=="],
 
