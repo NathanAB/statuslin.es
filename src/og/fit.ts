@@ -1,12 +1,17 @@
 /** A terminal cell is 0.6em wide: the Nerd Font's advance, which its fallback fonts match (font.ts). */
 const CELL_EM = 0.6
-/** A line is 1.32em tall: the Nerd Font's ascent plus descent, satori's normal line height. */
-const LINE_EM = 1.32
+/** The Nerd Font's ascent and descent. It has no line gap, so together they are satori's normal line
+ * height. */
+const ASCENT_EM = 1.02
+const DESCENT_EM = 0.3
+const LINE_EM = ASCENT_EM + DESCENT_EM
 
 /** How many pixels tall satori lays out one line of text at `fontSize`: in the Nerd Font, unless the
- * text sets its own `lineHeight` in em. */
-export function lineHeight(fontSize: number, lineHeightEm = LINE_EM): number {
-  return Math.round(fontSize * lineHeightEm)
+ * text sets its own `lineHeight` in em. Like Chrome, satori rounds the font's ascent and descent to
+ * whole pixels each on its own, and a line height the text sets to 1/64 of a pixel. */
+export function lineHeight(fontSize: number, lineHeightEm?: number): number {
+  if (lineHeightEm !== undefined) return Math.round(fontSize * lineHeightEm * 64) / 64
+  return Math.round(fontSize * ASCENT_EM) + Math.round(fontSize * DESCENT_EM)
 }
 
 // A terminal gives East Asian wide and fullwidth characters two cells. satori draws pictographs

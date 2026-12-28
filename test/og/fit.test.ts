@@ -1,4 +1,4 @@
-import { createElement } from 'react'
+import { type CSSProperties, createElement } from 'react'
 import satori from 'satori'
 import { describe, expect, it } from 'vitest'
 import { cellWidth, fitFontSize, fitRowsFontSize, fitWithin, lineHeight } from '@/og/fit'
@@ -60,6 +60,12 @@ describe('fitRowsFontSize', () => {
     expect(20 * lineHeight(10.6)).toBe(280)
   })
 
+  it('never lays a row out taller than its share, up to the largest size a card draws', () => {
+    for (let share = 1; share <= 25; share++) {
+      expect(lineHeight(fitRowsFontSize(1, 19, share))).toBeLessThanOrEqual(share)
+    }
+  })
+
   it('keeps the largest size for no rows at all', () => {
     expect(fitRowsFontSize(0, 19, 280)).toBe(19)
   })
@@ -81,21 +87,41 @@ describe('fitWithin', () => {
   })
 })
 
+/** The height satori lays out a line of text at. */
+async function laidOutHeight(style: CSSProperties): Promise<number | undefined> {
+  const heights: number[] = []
+  const line = createElement(
+    'div',
+    { style: { display: 'flex', fontFamily: 'StatuslineNerd', ...style } },
+    'ctx 22%',
+  )
+  await satori(line, {
+    ...cardSatoriOptions(),
+    onNodeDetected: (node) => heights.push(node.height),
+  })
+  return heights[0]
+}
+
 describe('lineHeight', () => {
-  it.each([10, 17.43, 19, 24, 30, 54])(
+  // 24 is a size where rounding the ascent and descent apart gives a pixel less than rounding
+  // their sum, and 25 one where it gives a pixel more.
+  it.each([10, 17.43, 19, 24, 25, 30, 54])(
     'matches the height satori lays out a line of %spx text at',
     async (fontSize) => {
-      const heights: number[] = []
-      const line = createElement(
-        'div',
-        { style: { display: 'flex', fontFamily: 'StatuslineNerd', fontSize } },
-        'ctx 22%',
+      expect(lineHeight(fontSize)).toBe(await laidOutHeight({ fontSize }))
+    },
+  )
+
+  it.each([
+    [60, 1],
+    [26, 1.3],
+    [17.43, 1.45],
+  ])(
+    'matches the height satori lays out a line of %spx text at with a line height of %sem',
+    async (fontSize, lineHeightEm) => {
+      expect(lineHeight(fontSize, lineHeightEm)).toBe(
+        await laidOutHeight({ fontSize, lineHeight: lineHeightEm }),
       )
-      await satori(line, {
-        ...cardSatoriOptions(),
-        onNodeDetected: (node) => heights.push(node.height),
-      })
-      expect(lineHeight(fontSize)).toBe(heights[0])
     },
   )
 })
