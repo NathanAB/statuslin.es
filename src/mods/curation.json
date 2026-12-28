@@ -131,7 +131,7 @@
   {
     "repoUrl": "https://github.com/karanb192/cache-tax",
     "path": "",
-    "commitSha": "195bf3f5b7772e32f317877b725198f4d9b6df3b",
+    "commitSha": "8ccc1d7c02c3d4c0edf8831742e503bd0166effa",
     "pluginName": "cache-tax",
     "title": "Cache Tax",
     "inputSteps": [
@@ -149,7 +149,7 @@
   {
     "repoUrl": "https://github.com/data-goblin/claude-code-filetree",
     "path": "",
-    "commitSha": "b9066ff15a172f43fd1fa401a3949aaba8ca484f",
+    "commitSha": "3e6add014b7a1e4e9c716e503607272bfeea487c",
     "pluginName": "filetree",
     "title": "Filetree",
     "inputSteps": [
@@ -214,7 +214,7 @@
   {
     "repoUrl": "https://github.com/midudev/better-claude",
     "path": "plugins/after",
-    "commitSha": "594826e3a7fce1e6a0138299628351a907558040",
+    "commitSha": "7ec91603d1a789cb906f2402d07199612f0d00bb",
     "pluginName": "after",
     "title": "After",
     "inputSteps": [
@@ -243,7 +243,7 @@
   {
     "repoUrl": "https://github.com/midudev/better-claude",
     "path": "plugins/sub-meter",
-    "commitSha": "594826e3a7fce1e6a0138299628351a907558040",
+    "commitSha": "7ec91603d1a789cb906f2402d07199612f0d00bb",
     "pluginName": "sub-meter",
     "title": "Sub Meter",
     "cardSurface": "terminal"
@@ -473,7 +473,7 @@
   {
     "repoUrl": "https://github.com/midudev/better-claude",
     "path": "plugins/context-meter",
-    "commitSha": "594826e3a7fce1e6a0138299628351a907558040",
+    "commitSha": "7ec91603d1a789cb906f2402d07199612f0d00bb",
     "pluginName": "context-meter",
     "title": "Context Meter"
   },
@@ -537,7 +537,7 @@
   {
     "repoUrl": "https://github.com/midudev/better-claude",
     "path": "plugins/narrator",
-    "commitSha": "594826e3a7fce1e6a0138299628351a907558040",
+    "commitSha": "7ec91603d1a789cb906f2402d07199612f0d00bb",
     "pluginName": "narrator",
     "title": "Narrator",
     "inputSteps": [
