@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const signOut = vi.fn().mockResolvedValue(undefined)
 vi.mock('@/lib/auth-client', () => ({
@@ -31,6 +31,11 @@ beforeAll(() => {
 })
 
 const realMatchMedia = window.matchMedia
+let viewport: ReturnType<typeof fakeViewport>
+
+beforeEach(() => {
+  viewport = fakeViewport()
+})
 
 afterEach(() => {
   window.matchMedia = realMatchMedia
@@ -41,7 +46,8 @@ afterEach(() => {
 
 const { AppHeader } = await import('@/ui/app-header')
 
-// jsdom has no matchMedia. This one starts narrow (the phone layout) and can widen past md.
+// jsdom's window is a fixed 1024px, where the menu closes itself. This one starts narrow (the phone
+// layout) and can widen past md.
 function fakeViewport() {
   const listeners = new Set<() => void>()
   const query = {
@@ -122,7 +128,6 @@ describe('the phone menu', () => {
 
   // The menu is hidden from md up, so left open it would leave the page inert behind nothing.
   it('closes when the window widens to the desktop layout', async () => {
-    const viewport = fakeViewport()
     render(<AppHeader user={null} />)
     openPhoneMenu()
     act(() => viewport.widen())
