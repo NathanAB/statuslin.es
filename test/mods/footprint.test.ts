@@ -171,6 +171,11 @@ describe('describeFootprint on the calls and events published mods use', () => {
     ['ui.status', 'can change or hide the status entries other mods show', false],
     ['ui.log', 'can change or hide the transcript lines other mods add', false],
     ['$.ui.notify', 'sends notifications', false],
+    ['$.audio.speak', 'speaks text aloud', false],
+    ['$.fs.remove', 'deletes files', true],
+    ['$.fs.rename', 'renames or moves files', true],
+    ['$.vcs.detect', 'reads repository info', false],
+    ['$.vcs.list', 'reads repository info', false],
     ['session.*', 'sees every session event, including messages, and can change them', true],
   ] as const)('describes %s as %j, a risk: %s', (entry, phrase, risk) => {
     const result = describeFootprint({ events: [entry], calls: [] })
@@ -181,8 +186,8 @@ describe('describeFootprint on the calls and events published mods use', () => {
 
   it('says nothing about plugin hook env, session metadata, UI faults or session state', () => {
     const result = describeFootprint({
-      events: ['ui.fault', 'session.state'],
-      calls: ['$.process.hookEnv', '$.session.info'],
+      events: ['ui.fault', 'session.state', 'session.attach', 'session.detach'],
+      calls: ['$.process.hookEnv', '$.session.info', '$.ui.scroll'],
     })
     expect(result).toEqual({ phrases: [], risks: [], shortRisks: [], unknown: [], draws: [] })
   })

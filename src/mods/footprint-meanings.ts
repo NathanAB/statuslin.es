@@ -33,7 +33,9 @@ const THEME = "sets Claude Desktop's colors and background"
  *  The theme, pointer, Backdrop and Placed entries checked on 2026-11-23 against the reference and
  *  the plugin-authoring skill's look.md and types, from Claude Code 2.1.330.
  *  session.*, session.state, ui.fault, $.process.hookEnv, $.session.info and $.ui.notify
- *  checked on 2026-12-18 against mods/types/claude-code.d.ts (Claude Code 2.1.352). */
+ *  checked on 2026-12-18 against mods/types/claude-code.d.ts (Claude Code 2.1.352).
+ *  $.fs.remove, $.fs.rename, $.vcs.detect, $.vcs.list, $.audio.speak, $.ui.scroll,
+ *  session.attach and session.detach checked on 2026-12-28 against Claude Code 2.1.352 types. */
 export const FOOTPRINT_MEANINGS = new Map<string, EntryMeaning>(
   Object.entries({
     '$.process.run': { phrase: 'runs programs', risk: true, short: 'run programs' },
@@ -45,6 +47,8 @@ export const FOOTPRINT_MEANINGS = new Map<string, EntryMeaning>(
       short: "run Claude Code's tools",
     },
     '$.fs.write': { phrase: 'writes files', risk: true, short: 'write files' },
+    '$.fs.remove': { phrase: 'deletes files', risk: true, short: 'delete files' },
+    '$.fs.rename': { phrase: 'renames or moves files', risk: true, short: 'rename or move files' },
     '$.http.fetch': {
       phrase: 'connects to the internet',
       risk: true,
@@ -100,6 +104,8 @@ export const FOOTPRINT_MEANINGS = new Map<string, EntryMeaning>(
     '$.fs.list': { phrase: 'reads files' },
     '$.fs.exists': { phrase: 'reads files' },
     '$.fs.stat': { phrase: 'reads files' },
+    '$.vcs.detect': { phrase: 'reads repository info' },
+    '$.vcs.list': { phrase: 'reads repository info' },
     '$.env.get': {
       phrase: 'reads environment variables',
       risk: true,
@@ -138,6 +144,7 @@ export const FOOTPRINT_MEANINGS = new Map<string, EntryMeaning>(
     '$.ui.copy': { phrase: 'copies to your clipboard' },
     '$.ui.ask': { phrase: 'asks you questions' },
     '$.audio.play': { phrase: 'plays sounds' },
+    '$.audio.speak': { phrase: 'speaks text aloud' },
     '$.ui.notify': { phrase: 'sends notifications' },
     '$.theme.set': { phrase: THEME, draws: 'window-background' },
     '$.theme.clear': { phrase: THEME },
@@ -220,11 +227,14 @@ export const FOOTPRINT_MEANINGS = new Map<string, EntryMeaning>(
     '$.ui.invalidate': SILENT,
     '$.ui.close': SILENT,
     '$.ui.focus': SILENT,
+    '$.ui.scroll': SILENT,
     '$.ui.panes': SILENT,
     '$.ui.blit': SILENT,
     '$.ui.log': SILENT,
     'session.start': SILENT,
     'session.end': SILENT,
+    'session.attach': SILENT,
+    'session.detach': SILENT,
     'session.compact': SILENT,
     'session.measure': SILENT,
     'session.state': SILENT,
