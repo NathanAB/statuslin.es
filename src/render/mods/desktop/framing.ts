@@ -1,4 +1,4 @@
-import type { RegionGrey } from './imagemagick'
+import type { GreyRows, RegionGrey } from './imagemagick'
 import {
   bandAbovePrompt,
   cardBottom,
@@ -8,7 +8,6 @@ import {
   uncutTop,
 } from './rows'
 import {
-  type BORDER_PROBES,
   CARD_MAX_HEIGHT,
   CONTENT,
   CROP_MARGIN,
@@ -18,7 +17,9 @@ import {
   PANE_BORDER_GREY,
   PANE_CARD_MAX_HEIGHT,
   PANE_MARGIN,
+  PROMPT_BORDER_COLUMNS,
   PROMPT_BORDER_GREY,
+  PROMPT_BORDER_ROWS,
   PROMPT_BOX,
   type Rect,
   SCROLL_GUTTER,
@@ -27,24 +28,52 @@ import {
 /** Two grey levels of a flat border apart, and well under a text column's spread. */
 const BORDER_TOLERANCE = 0.01
 
+const isGrey = (level: number, grey: number) => Math.abs(level - grey) < BORDER_TOLERANCE
+
 const isBorder = ({ mean, deviation }: RegionGrey, grey: number) =>
-  Math.abs(mean - grey) < BORDER_TOLERANCE && deviation < BORDER_TOLERANCE
+  isGrey(mean, grey) && deviation < BORDER_TOLERANCE
 
 /**
- * Which layout the final shot shows, read from the borders that place it. A shot that matches
- * neither means Desktop no longer looks the way the fixed positions assume.
+ * The one-line prompt box as a shot has it, found by the lowest run of flat border grey in its
+ * border's column. The run's foot places it, as a wrapped draft moves only its top. Null when no
+ * run is as long as the box's border, or the box is lower than Desktop draws it.
  */
-export function readLayout(greys: Record<keyof typeof BORDER_PROBES, RegionGrey>): 'chat' | 'pane' {
-  if (
-    isBorder(greys.pane, PANE_BORDER_GREY) &&
-    isBorder(greys.promptBesidePane, PROMPT_BORDER_GREY)
-  ) {
-    return 'pane'
+function findPromptBox(column: GreyRows): Rect | null {
+  const { top, bottom } = PROMPT_BORDER_ROWS
+  const length = bottom - top + 1
+  let run = 0
+  for (let row = column.length - 1; row >= 0; row--) {
+    const onBorder = column[row]?.every((level) => isGrey(level, PROMPT_BORDER_GREY))
+    run = onBorder ? run + 1 : 0
+    if (run === length) {
+      const shift = top - (PROMPT_BORDER_COLUMNS.prompt.y + row)
+      return shift < 0 ? null : { ...PROMPT_BOX, y: PROMPT_BOX.y - shift }
+    }
   }
-  if (isBorder(greys.prompt, PROMPT_BORDER_GREY)) return 'chat'
-  throw new Error(
-    'the final shot matches neither layout in src/render/mods/desktop/screen.ts; re-measure it for this Desktop',
+  return null
+}
+
+export const layoutMismatch = (shot: 'baseline' | 'final shot') =>
+  new Error(
+    `the ${shot} matches neither layout in src/render/mods/desktop/screen.ts; re-measure it for this Desktop`,
   )
+
+export type Layout = { layout: 'pane' } | { layout: 'chat'; promptBox: Rect }
+
+/**
+ * Which layout the final shot shows, read from the borders that place it, and where a chat has its
+ * prompt box: a mod's PromptHint moves it up. A shot that matches neither layout means Desktop no
+ * longer looks the way the fixed positions assume.
+ */
+export function readLayout({
+  prompt,
+  promptBesidePane,
+  pane,
+}: Record<keyof typeof PROMPT_BORDER_COLUMNS, GreyRows> & { pane: RegionGrey }): Layout {
+  if (isBorder(pane, PANE_BORDER_GREY) && findPromptBox(promptBesidePane)) return { layout: 'pane' }
+  const promptBox = findPromptBox(prompt)
+  if (promptBox) return { layout: 'chat', promptBox }
+  throw layoutMismatch('final shot')
 }
 
 export const readScrolled = ({ mean }: RegionGrey) => mean - PAGE_GREY > BORDER_TOLERANCE
@@ -65,6 +94,8 @@ export interface ChatShot {
   rows: RowProfile
   /** The final shot, row by row, across the plate strips at the chat column's two edges. */
   plate: RowProfile
+  /** The one-line prompt box where the shot has it: above PROMPT_BOX when a hint moved it up. */
+  promptBox: Rect
   scrolled: boolean
 }
 
@@ -115,18 +146,18 @@ type PromptReach = 'toolbar' | 'box' | 'band'
  * Null when it draws none of them.
  */
 function promptCard(
-  plate: RowProfile,
+  { plate, promptBox }: ChatShot,
   left: number,
   right: number,
   reach: PromptReach,
 ): Rect | null {
-  const boxTop = promptTop(plate)
+  const boxTop = promptTop(plate, promptBox)
   const band = bandAbovePrompt(plate, boxTop)
   if (!band && reach === 'band') return null
   const top = band ? band.top - CARD_PAD : boxTop - CROP_MARGIN
   const bottom = {
     toolbar: CONTENT.bottom,
-    box: PROMPT_BOX.y + PROMPT_BOX.height + CARD_PAD,
+    box: promptBox.y + promptBox.height + CARD_PAD,
     band: boxTop,
   }[reach]
   return clamp(left, top, right, bottom)
@@ -154,20 +185,21 @@ const topCard = (rect: Rect, bottom: number): Rect => ({ ...rect, height: bottom
  * box if lower, down through the toolbar, widened to a change outside it (a toast) but never into
  * the scrollbar gutter, and never starting halfway through an element.
  */
-export function frameChat({ changed, rows, plate, restylesPrompt, scrolled }: ChatShot): Frame {
+export function frameChat(chat: ChatShot): Frame {
+  const { changed, rows, promptBox, restylesPrompt, scrolled } = chat
   // A change inside the margin, such as an antialiased edge, is already in the crop.
   const left = Math.min(PROMPT_BOX.x, changed.x + CROP_MARGIN) - CROP_MARGIN
   const right = Math.max(PROMPT_RIGHT, changed.x + changed.width - CROP_MARGIN) + CROP_MARGIN
   const top = uncutTop(
     rows,
-    Math.max(CONTENT.top, Math.min(PROMPT_BOX.y, changed.y) - CROP_MARGIN),
+    Math.max(CONTENT.top, Math.min(promptBox.y, changed.y) - CROP_MARGIN),
     scrolled,
   )
   const rect = clamp(left, top, right, CONTENT.bottom, SCROLL_GUTTER.x)
-  const toolbar = changed.y + changed.height > PROMPT_BOX.y + PROMPT_BOX.height
+  const toolbar = changed.y + changed.height > promptBox.y + promptBox.height
   const reach: PromptReach = toolbar ? 'toolbar' : restylesPrompt ? 'box' : 'band'
   const card =
-    promptCard(plate, PROMPT_BOX.x - CROP_MARGIN, PROMPT_RIGHT + CROP_MARGIN, reach) ??
+    promptCard(chat, PROMPT_BOX.x - CROP_MARGIN, PROMPT_RIGHT + CROP_MARGIN, reach) ??
     topCard(rect, cardBottom(rows, rect.y, rect.y + rect.height))
   return { rect, card }
 }

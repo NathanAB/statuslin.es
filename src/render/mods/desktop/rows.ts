@@ -1,5 +1,5 @@
 import { modRowsOnCommonSubsequence } from '../crop'
-import { CARD_MAX_HEIGHT, CHAT_TOP, CROP_MARGIN, PROMPT_BOX } from './screen'
+import { CARD_MAX_HEIGHT, CHAT_TOP, CROP_MARGIN, PROMPT_BOX, type Rect } from './screen'
 
 /**
  * A shot read row by row: for each CSS row, the share (0..1) of a column that is not page
@@ -9,8 +9,11 @@ export type RowProfile = readonly number[]
 
 /** A band's plate fills its column edge to edge, give or take a rounded corner. */
 const PLATE_MIN = 0.9
-/** Desktop leaves about 6px between a band's plate and the prompt box, more at its corners. */
-const BAND_GAP_MAX = 12
+/**
+ * Desktop leaves 14 rows between a band's full plate and the prompt box, their gap and the band's
+ * rounded corners; the last chat element is 27 or more rows up.
+ */
+const BAND_GAP_MAX = 18
 const BAND_MIN_ROWS = 8
 /** A card is cut at a blank row only this far down at least, so it never comes out a sliver. */
 const CARD_MIN_HEIGHT = 60
@@ -21,14 +24,14 @@ const isBlank = (share: number | undefined) => share === 0
 const PROMPT_CORNER_ROWS = 6
 
 /**
- * The prompt box's top: it grows upward a line at a time as a draft wraps, from PROMPT_BOX, the
- * one-line box, read from where its plate starts above its middle row.
+ * The prompt box's top: it grows upward a line at a time as a draft wraps, from `promptBox`, the
+ * one-line box where the shot has it, read from where its plate starts above its middle row.
  */
-export function promptTop(plate: RowProfile): number {
-  let y = PROMPT_BOX.y + PROMPT_BOX.height / 2
-  if ((plate[y] ?? 0) < PLATE_MIN) return PROMPT_BOX.y
+export function promptTop(plate: RowProfile, promptBox: Rect): number {
+  let y = promptBox.y + promptBox.height / 2
+  if ((plate[y] ?? 0) < PLATE_MIN) return promptBox.y
   while (y > 0 && (plate[y - 1] ?? 0) >= PLATE_MIN) y--
-  return Math.min(PROMPT_BOX.y, y - PROMPT_CORNER_ROWS)
+  return Math.min(promptBox.y, y - PROMPT_CORNER_ROWS)
 }
 
 /** The plate Desktop draws a band (AbovePrompt) on, ending just above the prompt box. */
